@@ -6,6 +6,8 @@ A clean browser interface for the [Venice AI](https://venice.ai) image generatio
 
 ![Venice API Image Generator in demo mode](screenshot.png)
 
+![Venice demo: generate a local demo image and view it in the results grid](demo.gif)
+
 ## Live demo
 
 - Hosted app: https://joe-shenouda.github.io/Venice-API-Image-Generator2/
