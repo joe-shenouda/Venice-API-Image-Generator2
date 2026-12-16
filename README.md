@@ -1,5 +1,7 @@
 # Venice API Image Generator
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/joe-shenouda/Venice-API-Image-Generator2/badge)](https://securityscorecards.dev/viewer/?uri=github.com/joe-shenouda/Venice-API-Image-Generator2)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [![CI](https://github.com/joe-shenouda/Venice-API-Image-Generator2/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joe-shenouda/Venice-API-Image-Generator2/actions/workflows/ci.yml) [![Live demo](https://img.shields.io/badge/Live%20demo-online-2ea44f?style=flat-square)](https://joe-shenouda.github.io/Venice-API-Image-Generator2/)

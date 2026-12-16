@@ -162,7 +162,7 @@ const Index = () => {
           >
             Joe Shenouda
           </a>{" "}
-          - shenouda.nl
+          - <a className="underline hover:text-gray-700" href="https://joe-shenouda.github.io/" target="_blank" rel="noopener noreferrer">portfolio</a>
         </footer>
       </div>
     </div>
