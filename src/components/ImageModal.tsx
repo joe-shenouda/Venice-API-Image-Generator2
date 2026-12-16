@@ -21,7 +21,7 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, format }) => {
 
   const handleZoomIn = () => setScale(prev => Math.min(prev + 0.2, 5));
   const handleZoomOut = () => setScale(prev => Math.max(prev - 0.2, 0.2));
-  
+
   const handleReset = () => {
     setScale(1);
     setPosition({ x: 0, y: 0 });
@@ -55,8 +55,8 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, format }) => {
 
   const handleDownload = () => {
     const link = document.createElement('a');
-    link.href = `data:image/${format};base64,${src}`;
-    link.download = `venice-generated-image.${format}`;
+    link.href = src;
+    link.download = "venice-generated-image." + format;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -75,28 +75,33 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, format }) => {
   const onOpenChange = (open: boolean) => {
     setIsOpen(open);
     if (!open) {
-      setTimeout(handleReset, 300); // Reset after close animation
+      setTimeout(handleReset, 300);
     }
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/50 hover:bg-black/70 text-white">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={"Open larger preview: " + alt}
+          className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity bg-black/50 hover:bg-black/70 text-white"
+        >
           <ZoomIn className="h-5 w-5" />
         </Button>
       </DialogTrigger>
-      <DialogContent 
+      <DialogContent
         className="max-w-none w-screen h-screen sm:max-w-5xl sm:h-[90vh] p-0 overflow-hidden bg-transparent border-none"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <div ref={imageContainerRef} className="relative w-full h-full bg-black/80 flex items-center justify-center">
-          <div 
+          <div
             className="absolute inset-0 overflow-hidden"
             onWheel={handleWheel}
           >
             <img
-              src={`data:image/${format};base64,${src}`}
+              src={src}
               alt={alt}
               className="absolute top-0 left-0 block"
               onMouseDown={handleMouseDown}
@@ -107,30 +112,30 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, format }) => {
                 width: '100%',
                 height: '100%',
                 objectFit: 'contain',
-                transform: `scale(${scale}) translate(${position.x}px, ${position.y}px)`,
+                transform: "scale(" + scale + ") translate(" + position.x + "px, " + position.y + "px)",
                 transition: isDragging ? 'none' : 'transform 0.1s ease-out',
                 cursor: isDragging ? 'grabbing' : 'grab',
               }}
             />
           </div>
-          
+
           <div className="absolute top-4 right-4 flex flex-col sm:flex-row gap-2 z-10">
-            <Button variant="secondary" size="icon" onClick={handleZoomIn} className="bg-black/50 hover:bg-black/70 text-white" title="Zoom In">
+            <Button variant="secondary" size="icon" onClick={handleZoomIn} className="bg-black/50 hover:bg-black/70 text-white" title="Zoom In" aria-label="Zoom in">
               <ZoomIn className="h-5 w-5" />
             </Button>
-            <Button variant="secondary" size="icon" onClick={handleZoomOut} className="bg-black/50 hover:bg-black/70 text-white" title="Zoom Out">
+            <Button variant="secondary" size="icon" onClick={handleZoomOut} className="bg-black/50 hover:bg-black/70 text-white" title="Zoom Out" aria-label="Zoom out">
               <ZoomOut className="h-5 w-5" />
             </Button>
-            <Button variant="secondary" size="icon" onClick={handleReset} className="bg-black/50 hover:bg-black/70 text-white" title="Reset View">
+            <Button variant="secondary" size="icon" onClick={handleReset} className="bg-black/50 hover:bg-black/70 text-white" title="Reset View" aria-label="Reset view">
               <RefreshCw className="h-5 w-5" />
             </Button>
-            <Button variant="secondary" size="icon" onClick={handleDownload} className="bg-black/50 hover:bg-black/70 text-white" title="Download Image">
+            <Button variant="secondary" size="icon" onClick={handleDownload} className="bg-black/50 hover:bg-black/70 text-white" title="Download Image" aria-label="Download image">
               <Download className="h-5 w-5" />
             </Button>
-            <Button variant="secondary" size="icon" onClick={handleFullscreen} className="bg-black/50 hover:bg-black/70 text-white hidden sm:inline-flex" title="Toggle Fullscreen">
+            <Button variant="secondary" size="icon" onClick={handleFullscreen} className="bg-black/50 hover:bg-black/70 text-white hidden sm:inline-flex" title="Toggle Fullscreen" aria-label="Toggle fullscreen">
               <Maximize className="h-5 w-5" />
             </Button>
-            <Button variant="secondary" size="icon" onClick={() => onOpenChange(false)} className="bg-black/50 hover:bg-black/70 text-white" title="Close">
+            <Button variant="secondary" size="icon" onClick={() => onOpenChange(false)} className="bg-black/50 hover:bg-black/70 text-white" title="Close" aria-label="Close preview">
               <X className="h-5 w-5" />
             </Button>
           </div>

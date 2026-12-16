@@ -1,14 +1,24 @@
 # Venice API Image Generator
 
-A clean browser interface for the [Venice AI](https://venice.ai) image generation API. Enter your own Venice API key, write a prompt, pick a model and style, tune the generation settings and get your images back on the same page. Everything runs client-side: there is no backend, no account and no database.
+A clean browser interface for the [Venice AI](https://venice.ai) image generation API. Enter your own Venice API key or try **demo mode** without a key, write a prompt, pick a model, style and aspect ratio, tune the generation settings and get your images back on the same page. Everything runs client-side: there is no backend, no account and no database.
+
+![Venice API Image Generator in demo mode](screenshot.png)
+
+## Live demo
+
+- Hosted app: https://joe-shenouda.github.io/Venice-API-Image-Generator2/
+- Click **Try demo mode (no key needed)** to explore the full interface and generate local SVG placeholder artwork without a Venice account or credits.
 
 ## Features
 
-- **Bring your own key** - a password-style input asks for your Venice API key before generating. The key is held only in the page's memory for the current tab: it is not written to localStorage and is sent only to `api.venice.ai` in the `Authorization: Bearer ...` header. Refreshing the page clears it.
-- **Prompting** - prompt and negative prompt fields.
+- **Demo mode** - renders deterministic SVG placeholder artwork locally in the browser from your prompt, model, style preset, seed and aspect ratio. No request is sent to Venice and no credits are used, so the full flow is testable without a key.
+- **Bring your own key (BYOK)** - a password-style input asks for your Venice API key before generating. By default the key is held only in the page's memory for the current tab and is sent only to `api.venice.ai` in the `Authorization: Bearer ...` header. Ticking **Remember this key on this device** opts in to storing it in this browser's local storage; **Change API Key** clears it again.
+- **Prompting** - prompt and negative prompt fields (prompts are trimmed and required).
 - **Model picker** - HiDream (default), Venice SD3.5, Lustify SDXL, Lustify V7, Qwen Image and WAI Illustrious.
-- **Full creative control** - width and height (default 1024x1024), steps (20), CFG scale (7.5), seed, number of variants, output format (WebP, PNG, JPEG), style preset (3D Model, Analog Film, Anime, Cinematic, Comic Book, Digital Art, Enhance, Fantasy Art, Isometric, Line Art, Low Poly, Neon Punk, Origami, Photographic, Pixel Art, Texture), Safe Mode, hide watermark, embed EXIF metadata and a LoRA strength slider.
-- **Gallery + modal preview** - generated images appear in a results list; click one to open it large.
+- **Aspect ratio presets** - Square 1:1 (1024x1024), Landscape 16:9 (1280x720), Portrait 9:16 (720x1280), Classic 4:3 (1152x864) and Tall 3:4 (864x1152), plus fine-grained width and height sliders.
+- **Full creative control** - steps (20), CFG scale (7.5), seed, number of variants, output format (WebP, PNG, JPEG), style preset (3D Model, Analog Film, Anime, Cinematic, Comic Book, Digital Art, Enhance, Fantasy Art, Isometric, Line Art, Low Poly, Neon Punk, Origami, Photographic, Pixel Art, Texture), Safe Mode, hide watermark, embed EXIF metadata and a LoRA strength slider.
+- **Error handling** - API responses are parsed into human-readable messages for 400, 401, 402, 403, 404, 413, 415, 422, 429, 500 and 502/503/504, with timeouts (180 s) and offline/CORS failures reported clearly through toasts.
+- **Gallery + modal preview** - generated images appear in a results grid; open one to zoom, pan, reset, go fullscreen or download it.
 - **UX details** - toast notifications, loading spinner and a responsive layout built from shadcn/ui-style Radix components.
 
 ## Tech stack
@@ -21,49 +31,59 @@ A clean browser interface for the [Venice AI](https://venice.ai) image generatio
 | Forms / validation | react-hook-form, zod, @hookform/resolvers |
 | Data | @tanstack/react-query |
 | Icons / toasts | lucide-react, sonner |
-| Routing | react-router-dom |
+| Routing | react-router-dom (hash router, works on any sub-path) |
 
 ## Getting started
 
-Requirements: Node.js 20+ and pnpm.
+Requirements: Node.js 20+ and npm.
 
 ```bash
 git clone https://github.com/joe-shenouda/Venice-API-Image-Generator2.git
 cd Venice-API-Image-Generator2
-pnpm install
+npm install
 
-pnpm exec vite            # dev server -> http://localhost:8080
-pnpm exec vite build      # production build -> dist/
-pnpm exec vite preview    # preview the production build
+npm run dev        # dev server -> http://127.0.0.1:8080
+npm run lint       # eslint
+npm test           # node --test unit tests for src/lib/venice.ts
+npm run build      # production build -> dist/
+npm run preview    # preview the production build
 ```
-
-> The `build` script in `package.json` is a placeholder echo (the project started as a plain static page). Run Vite directly, as shown above.
 
 ### Deployment
 
-Pushes to `main` trigger `.github/workflows/deploy.yml`, which publishes the site to GitHub Pages using the official Pages actions. Production builds currently use `base: '/Venice-Img_GEN/'` in `vite.config.ts`; if you host the app under a different path, update that value so the assets resolve. For another host (Vercel, Netlify, any static server), run `pnpm exec vite build` and upload `dist/`.
+Pushes to `main` run `.github/workflows/deploy.yml`: it installs with `npm ci`, lints, tests, builds `dist/` with `base: '/Venice-API-Image-Generator2/'` (set in `vite.config.ts`) and publishes `dist/` to GitHub Pages. For another host (Vercel, Netlify, any static server), run `npm run build` and upload `dist/`; if you host under a different path, update `base` in `vite.config.ts` so assets resolve.
 
 ## Usage
 
-1. Paste your Venice API key and click **Save API Key**.
+1. Paste your Venice API key and click **Save API Key** (optionally tick **Remember this key on this device**), or click **Try demo mode (no key needed)**.
 2. Type a prompt (and optionally a negative prompt).
-3. Choose model, resolution, steps, CFG, seed, variants, format and style preset.
-4. Click generate - results appear below; click any image to open it larger.
+3. Pick an aspect ratio preset or fine-tune width/height, then choose model, steps, CFG, seed, variants, format and style preset.
+4. Click generate - results appear beside the form; click the zoom button on an image to preview or download it.
+
+## Tests and CI
+
+- `tests/venice.test.mjs` uses the built-in `node --test` runner against the pure helpers in `src/lib/venice.ts`: aspect presets stay on the slider grid, payload building (trimmed prompt, optional seed/style preset), XML escaping, deterministic demo SVG generation, demo data URLs, and the HTTP/network error-message mapping (8 tests).
+- `.github/workflows/ci.yml` runs lint, tests and the production build on every push and pull request to `main`; `deploy.yml` runs the same checks before deploying to Pages.
 
 ## Project structure
 
 ```text
-index.html                         app shell
+index.html                         Vite app shell
 src/main.tsx                       React bootstrap
-src/App.tsx                        providers, router
-src/pages/Index.tsx                API key gate + generator page
+src/App.tsx                        providers, hash router
+src/pages/Index.tsx                API key gate, demo entry, remembered-key handling
 src/pages/NotFound.tsx             404 page
-src/components/ApiKeyInput.tsx     API key form
-src/components/ImageGenerator.tsx  prompt form, Venice API call, results
-src/components/ImageModal.tsx      full-size image preview
+src/components/ApiKeyInput.tsx     API key form + remember-on-device option + demo button
+src/components/ImageGenerator.tsx  prompt form, aspect presets, Venice API call, results
+src/components/ImageModal.tsx      full-size image preview (zoom, pan, download)
 src/components/ui/                 shadcn/ui-style component library
+src/lib/venice.ts                  pure helpers: presets, payload builder, demo SVG, error mapping
 src/lib/utils.ts                   cn() helper
+tests/venice.test.mjs              node --test unit tests
+legacy/                            original static HTML/CSS/JS version (kept for reference, not built)
 vite.config.ts / tailwind.config.ts / postcss.config.js
+.github/workflows/ci.yml           lint + test + build
+.github/workflows/deploy.yml       build + deploy dist/ to GitHub Pages
 ```
 
 ## Notes
@@ -71,6 +91,7 @@ vite.config.ts / tailwind.config.ts / postcss.config.js
 - This is an independent front end and is not affiliated with Venice.ai.
 - API usage counts against your own Venice account and is subject to Venice's terms and pricing.
 - The API is called directly from the browser (`POST https://api.venice.ai/api/v1/image/generate`), so your key must be allowed to be used from a browser origin.
+- The earlier plain static version lives in `legacy/` for reference; the Vite/React app at the repository root is the deployed one.
 
 ## License
 

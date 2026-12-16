@@ -1,16 +1,19 @@
 import { defineConfig } from "vite";
-import dyadComponentTagger from "@dyad-sh/react-vite-component-tagger";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
 export default defineConfig(({ command }) => ({
-  // IMPORTANT: Replace 'your-repo-name' with the actual name of your GitHub repository
-  base: command === 'build' ? '/Venice-Img_GEN/' : '/',
+  base: command === "build" ? "/Venice-API-Image-Generator2/" : "/",
   server: {
-    host: "::",
+    host: "127.0.0.1",
     port: 8080,
+    strictPort: true,
   },
-  plugins: [dyadComponentTagger(), react()],
+  preview: {
+    host: "127.0.0.1",
+    port: 4173,
+  },
+  plugins: [react()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

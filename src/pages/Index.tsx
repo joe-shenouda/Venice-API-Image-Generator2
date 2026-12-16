@@ -1,21 +1,64 @@
 "use client";
 
 import React, { useState } from 'react';
-import { MadeWithDyad } from "@/components/made-with-dyad";
 import ApiKeyInput from "@/components/ApiKeyInput";
 import ImageGenerator from "@/components/ImageGenerator";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 
-const Index = () => {
-  const [apiKey, setApiKey] = useState("");
+const STORAGE_KEY = "veniceApiKey";
 
-  const handleApiKeyChange = (newApiKey: string) => {
+const readStoredKey = (): string => {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+
+const Index = () => {
+  const [apiKey, setApiKey] = useState<string>(() => readStoredKey());
+  const [demo, setDemo] = useState(false);
+  const [remembered, setRemembered] = useState<boolean>(() => readStoredKey() !== "");
+
+  const handleApiKeyChange = (newApiKey: string, remember: boolean) => {
     setApiKey(newApiKey);
+    setDemo(false);
+    setRemembered(remember);
+    try {
+      if (remember) {
+        window.localStorage.setItem(STORAGE_KEY, newApiKey);
+      } else {
+        window.localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch {
+      // Storage can be unavailable in private browsing; the key still works for this tab.
+    }
     toast({
       title: "API Key Saved",
-      description: "Your API key has been saved successfully",
+      description: remember
+        ? "Your key is kept in this browser's local storage until you click Change API Key."
+        : "Your key is held in memory for this tab only.",
+    });
+  };
+
+  const handleClearKey = () => {
+    setApiKey("");
+    setDemo(false);
+    setRemembered(false);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleDemoStart = () => {
+    setDemo(true);
+    toast({
+      title: "Demo mode",
+      description: "Images are rendered locally in your browser - no API key or credits needed.",
     });
   };
 
@@ -27,30 +70,43 @@ const Index = () => {
           <p className="text-gray-600">Generate stunning images using the Venice API</p>
         </div>
 
-        {!apiKey ? (
+        {!apiKey && !demo ? (
           <div className="max-w-md mx-auto">
-            <ApiKeyInput 
-              onApiKeyChange={handleApiKeyChange} 
-              initialApiKey={apiKey} 
+            <ApiKeyInput
+              onApiKeyChange={handleApiKeyChange}
+              onDemoStart={handleDemoStart}
+              initialApiKey={apiKey}
             />
           </div>
         ) : (
           <div className="space-y-6">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-row items-center justify-between gap-4">
                 <div>
                   <CardTitle>Venice API Image Generator</CardTitle>
-                  <CardDescription>Enter your API key to start generating images</CardDescription>
+                  <CardDescription>
+                    {demo
+                      ? "Demo mode - explore the interface and generate placeholder artwork without a key"
+                      : remembered
+                        ? "Using the API key saved on this device"
+                        : "Using your API key for this tab only"}
+                  </CardDescription>
                 </div>
-                <Button 
-                  variant="outline" 
-                  onClick={() => setApiKey("")}
-                >
-                  Change API Key
+                <Button variant="outline" onClick={handleClearKey}>
+                  {demo ? "Add API Key" : "Change API Key"}
                 </Button>
               </CardHeader>
               <CardContent>
-                <ImageGenerator apiKey={apiKey} />
+                {demo && (
+                  <div
+                    role="status"
+                    data-testid="demo-banner"
+                    className="mb-6 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"
+                  >
+                    Demo mode is on. Prompts are rendered locally as SVG artwork and never sent to Venice. Click "Add API Key" to generate real images.
+                  </div>
+                )}
+                <ImageGenerator apiKey={apiKey} demo={demo} />
               </CardContent>
             </Card>
           </div>
@@ -68,7 +124,7 @@ const Index = () => {
                   API rate limits depend on your subscription plan. Check your dashboard for specific limits.
                 </p>
               </div>
-              
+
               <div>
                 <h3 className="font-semibold mb-2">Error Codes</h3>
                 <ul className="text-sm text-gray-600 list-disc pl-5 space-y-1">
@@ -81,7 +137,7 @@ const Index = () => {
                   <li>503 - Service Unavailable: API temporarily unavailable</li>
                 </ul>
               </div>
-              
+
               <div>
                 <h3 className="font-semibold mb-2">API Features</h3>
                 <ul className="text-sm text-gray-600 list-disc pl-5 space-y-1">
@@ -96,7 +152,18 @@ const Index = () => {
           </Card>
         </div>
 
-        <MadeWithDyad />
+        <footer className="mt-10 text-center text-sm text-gray-500">
+          Created by{" "}
+          <a
+            className="underline hover:text-gray-700"
+            href="https://www.shenouda.nl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Joe Shenouda
+          </a>{" "}
+          - shenouda.nl
+        </footer>
       </div>
     </div>
   );

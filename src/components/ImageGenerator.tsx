@@ -12,12 +12,24 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
 import { Loader2, Image as ImageIcon } from "lucide-react";
 import ImageModal from "@/components/ImageModal";
+import {
+  API_URL,
+  ASPECT_RATIOS,
+  MODELS,
+  STYLE_PRESETS,
+  buildRequestPayload,
+  demoImageDataUrls,
+  describeNetworkError,
+  describeVeniceError,
+  resolveAspect,
+} from "@/lib/venice";
 
 interface ImageGeneratorProps {
   apiKey: string;
+  demo?: boolean;
 }
 
-const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
+const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false }) => {
   const [prompt, setPrompt] = useState("");
   const [negativePrompt, setNegativePrompt] = useState("");
   const [model, setModel] = useState("hidream");
@@ -36,12 +48,23 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
   const [images, setImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const activeAspect = resolveAspect(width, height);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!apiKey) {
+    const trimmedPrompt = prompt.trim();
+    if (!trimmedPrompt) {
+      toast({
+        title: "Prompt required",
+        description: "Describe the image you want to generate.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!demo && !apiKey) {
       toast({
         title: "API Key Required",
-        description: "Please enter your Venice API key first",
+        description: "Please enter your Venice API key first, or try demo mode.",
         variant: "destructive",
       });
       return;
@@ -51,54 +74,92 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
     setImages([]);
 
     try {
-      const requestBody: any = {
-        prompt,
-        negative_prompt: negativePrompt,
+      if (demo) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        const urls = demoImageDataUrls({
+          prompt: trimmedPrompt,
+          width,
+          height,
+          stylePreset,
+          seed,
+          variants,
+          model,
+        });
+        setImages(urls);
+        toast({
+          title: "Demo images ready",
+          description: "Rendered locally in your browser - " + urls.length + " placeholder" + (urls.length === 1 ? "" : "s") + ", no credits used.",
+        });
+        return;
+      }
+
+      const requestBody = buildRequestPayload({
+        prompt: trimmedPrompt,
+        negativePrompt,
         model,
         width,
         height,
         steps,
-        cfg_scale: cfgScale,
-        seed: seed || undefined,
+        cfgScale,
+        seed,
         variants,
         format,
-        safe_mode: safeMode,
-        hide_watermark: hideWatermark,
-        embed_exif_metadata: embedExifMetadata,
-        lora_strength: loraStrength,
-      };
-
-      // Only add style_preset if it's not "none"
-      if (stylePreset !== "none") {
-        requestBody.style_preset = stylePreset;
-      }
-
-      const response = await fetch("https://api.venice.ai/api/v1/image/generate", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(requestBody),
+        stylePreset,
+        safeMode,
+        hideWatermark,
+        embedExifMetadata,
+        loraStrength,
       });
 
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 180000);
+      let response: Response;
+      try {
+        response = await fetch(API_URL, {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + apiKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(requestBody),
+          signal: controller.signal,
+        });
+      } catch (networkError) {
+        throw new Error(describeNetworkError(networkError), { cause: networkError });
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      const rawBody = await response.text();
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        throw new Error(describeVeniceError(response.status, rawBody));
       }
 
-      const data = await response.json();
-      setImages(data.images);
-      
+      let data: { images?: unknown };
+      try {
+        data = JSON.parse(rawBody);
+      } catch {
+        throw new Error("Venice returned a response that could not be read. Please try again.");
+      }
+
+      const list = Array.isArray(data.images)
+        ? data.images.filter((item): item is string => typeof item === "string" && item.length > 0)
+        : [];
+      if (list.length === 0) {
+        throw new Error("Venice returned no images. Try a different prompt or model.");
+      }
+
+      setImages(list.map((base64) => "data:image/" + format + ";base64," + base64));
       toast({
-        title: "Success!",
-        description: `Generated ${data.images.length} image(s)`,
+        title: "Images ready",
+        description: "Generated " + list.length + " image" + (list.length === 1 ? "" : "s") + " with " + model + ".",
       });
-    } catch (error: any) {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to generate image";
       console.error("Error generating image:", error);
       toast({
-        title: "Error",
-        description: error.message || "Failed to generate image",
+        title: "Generation failed",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -111,7 +172,11 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
       <Card>
         <CardHeader>
           <CardTitle>Image Generator</CardTitle>
-          <CardDescription>Generate images using Venice API</CardDescription>
+          <CardDescription>
+            {demo
+              ? "Demo mode: images are rendered locally as SVG placeholders"
+              : "Generate images using the Venice API"}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -138,20 +203,42 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
               />
             </div>
 
+            <div className="space-y-2">
+              <Label>Aspect ratio</Label>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Aspect ratio presets">
+                {ASPECT_RATIOS.map((aspect) => (
+                  <Button
+                    key={aspect.id}
+                    type="button"
+                    size="sm"
+                    variant={activeAspect === aspect.id ? "default" : "outline"}
+                    aria-pressed={activeAspect === aspect.id}
+                    data-aspect={aspect.id}
+                    onClick={() => {
+                      setWidth(aspect.width);
+                      setHeight(aspect.height);
+                    }}
+                  >
+                    {aspect.label} {aspect.id}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-gray-500">
+                {width} x {height} px{activeAspect ? "" : " (custom)"}
+              </p>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="model">Model</Label>
                 <Select value={model} onValueChange={setModel}>
-                  <SelectTrigger>
+                  <SelectTrigger id="model">
                     <SelectValue placeholder="Select model" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="hidream">HiDream</SelectItem>
-                    <SelectItem value="venice-sd35">Venice SD3.5</SelectItem>
-                    <SelectItem value="lustify-sdxl">Lustify SDXL</SelectItem>
-                    <SelectItem value="lustify-v7">Lustify V7</SelectItem>
-                    <SelectItem value="qwen-image">Qwen Image</SelectItem>
-                    <SelectItem value="wai-Illustrious">WAI Illustrious</SelectItem>
+                    {MODELS.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -159,27 +246,14 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
               <div className="space-y-2">
                 <Label htmlFor="style-preset">Style Preset</Label>
                 <Select value={stylePreset} onValueChange={setStylePreset}>
-                  <SelectTrigger>
+                  <SelectTrigger id="style-preset">
                     <SelectValue placeholder="Select style" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
-                    <SelectItem value="3D Model">3D Model</SelectItem>
-                    <SelectItem value="Analog Film">Analog Film</SelectItem>
-                    <SelectItem value="Anime">Anime</SelectItem>
-                    <SelectItem value="Cinematic">Cinematic</SelectItem>
-                    <SelectItem value="Comic Book">Comic Book</SelectItem>
-                    <SelectItem value="Digital Art">Digital Art</SelectItem>
-                    <SelectItem value="Enhance">Enhance</SelectItem>
-                    <SelectItem value="Fantasy Art">Fantasy Art</SelectItem>
-                    <SelectItem value="Isometric">Isometric</SelectItem>
-                    <SelectItem value="Line Art">Line Art</SelectItem>
-                    <SelectItem value="Low Poly">Low Poly</SelectItem>
-                    <SelectItem value="Neon Punk">Neon Punk</SelectItem>
-                    <SelectItem value="Origami">Origami</SelectItem>
-                    <SelectItem value="Photographic">Photographic</SelectItem>
-                    <SelectItem value="Pixel Art">Pixel Art</SelectItem>
-                    <SelectItem value="Texture">Texture</SelectItem>
+                    {STYLE_PRESETS.map((preset) => (
+                      <SelectItem key={preset} value={preset}>{preset}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -187,22 +261,24 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Width: {width}px</Label>
+                <Label htmlFor="width-slider">Width: {width}px</Label>
                 <Slider
+                  id="width-slider"
                   min={256}
                   max={1280}
-                  step={64}
+                  step={16}
                   value={[width]}
                   onValueChange={(value) => setWidth(value[0])}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label>Height: {height}px</Label>
+                <Label htmlFor="height-slider">Height: {height}px</Label>
                 <Slider
+                  id="height-slider"
                   min={256}
                   max={1280}
-                  step={64}
+                  step={16}
                   value={[height]}
                   onValueChange={(value) => setHeight(value[0])}
                 />
@@ -234,8 +310,9 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Seed (0 for random)</Label>
+                <Label htmlFor="seed">Seed (0 for random)</Label>
                 <Input
+                  id="seed"
                   type="number"
                   value={seed}
                   onChange={(e) => setSeed(Number(e.target.value))}
@@ -257,9 +334,9 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Format</Label>
+                <Label htmlFor="format">Format</Label>
                 <Select value={format} onValueChange={setFormat}>
-                  <SelectTrigger>
+                  <SelectTrigger id="format">
                     <SelectValue placeholder="Select format" />
                   </SelectTrigger>
                   <SelectContent>
@@ -286,7 +363,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
                 <Checkbox
                   id="safe-mode"
                   checked={safeMode}
-                  onCheckedChange={(checked) => setSafeMode(checked as boolean)}
+                  onCheckedChange={(checked) => setSafeMode(checked === true)}
                 />
                 <Label htmlFor="safe-mode">Safe Mode</Label>
               </div>
@@ -295,7 +372,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
                 <Checkbox
                   id="hide-watermark"
                   checked={hideWatermark}
-                  onCheckedChange={(checked) => setHideWatermark(checked as boolean)}
+                  onCheckedChange={(checked) => setHideWatermark(checked === true)}
                 />
                 <Label htmlFor="hide-watermark">Hide Watermark</Label>
               </div>
@@ -304,22 +381,22 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
                 <Checkbox
                   id="embed-metadata"
                   checked={embedExifMetadata}
-                  onCheckedChange={(checked) => setEmbedExifMetadata(checked as boolean)}
+                  onCheckedChange={(checked) => setEmbedExifMetadata(checked === true)}
                 />
                 <Label htmlFor="embed-metadata">Embed Metadata</Label>
               </div>
             </div>
 
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type="submit" className="w-full" disabled={loading} data-testid="generate-button">
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Generating...
+                  {demo ? "Rendering demo..." : "Generating..."}
                 </>
               ) : (
                 <>
                   <ImageIcon className="mr-2 h-4 w-4" />
-                  Generate Image
+                  {demo ? "Generate Demo Image" : "Generate Image"}
                 </>
               )}
             </Button>
@@ -330,19 +407,25 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey }) => {
       <Card>
         <CardHeader>
           <CardTitle>Generated Images</CardTitle>
-          <CardDescription>Your generated images will appear here</CardDescription>
+          <CardDescription>
+            {demo ? "Demo artwork will appear here; open it to download" : "Your generated images will appear here"}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {images.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {images.map((image, index) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-testid="results-grid">
+              {images.map((src, index) => (
                 <div key={index} className="border rounded-lg overflow-hidden relative group">
-                  <img 
-                    src={`data:image/${format};base64,${image}`} 
-                    alt={`Generated image ${index + 1}`}
+                  <img
+                    src={src}
+                    alt={"Generated image " + (index + 1)}
                     className="w-full h-auto object-contain"
                   />
-                  <ImageModal src={image} alt={`Generated image ${index + 1}`} format={format} />
+                  <ImageModal
+                    src={src}
+                    alt={"Generated image " + (index + 1)}
+                    format={demo ? "svg" : format}
+                  />
                 </div>
               ))}
             </div>
