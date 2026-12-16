@@ -24,6 +24,16 @@ import {
   resolveAspect,
 } from "@/lib/venice";
 
+interface HistoryItem {
+  id: string;
+  createdAt: string;
+  prompt: string;
+  model: string;
+  images: string[];
+}
+
+const HISTORY_KEY = "venice-history-v1";
+
 interface ImageGeneratorProps {
   apiKey: string;
   demo?: boolean;
@@ -47,6 +57,55 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
   const [loraStrength, setLoraStrength] = useState(50);
   const [images, setImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [seedLocked, setSeedLocked] = useState(false);
+  const [history, setHistory] = useState<HistoryItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const remember = (urls: string[], promptText: string, modelName: string) => {
+    const entry: HistoryItem = {
+      id: String(Date.now()) + "-" + Math.floor(Math.random() * 1000),
+      createdAt: new Date().toISOString(),
+      prompt: promptText,
+      model: modelName,
+      images: urls.slice(0, 4),
+    };
+    setHistory((prev) => {
+      let next = [entry, ...prev].slice(0, 6);
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        next = next.slice(0, 2);
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { /* storage full or unavailable */ }
+      }
+      return next;
+    });
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    try { localStorage.removeItem(HISTORY_KEY); } catch { /* ignore */ }
+  };
+
+  const downloadAll = () => {
+    const ext = demo ? "svg" : format;
+    images.forEach((src, index) => {
+      window.setTimeout(() => {
+        const a = document.createElement("a");
+        a.href = src;
+        a.download = "venice-image-" + (index + 1) + "." + ext;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }, index * 250);
+    });
+  };
 
   const activeAspect = resolveAspect(width, height);
 
@@ -72,6 +131,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
 
     setLoading(true);
     setImages([]);
+    const effectiveSeed = seedLocked && !seed ? Math.floor(Math.random() * 999999999) + 1 : seed;
 
     try {
       if (demo) {
@@ -81,11 +141,13 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
           width,
           height,
           stylePreset,
-          seed,
+          seed: effectiveSeed,
           variants,
           model,
         });
         setImages(urls);
+        remember(urls, trimmedPrompt, model);
+        if (seedLocked && effectiveSeed !== seed) setSeed(effectiveSeed);
         toast({
           title: "Demo images ready",
           description: "Rendered locally in your browser - " + urls.length + " placeholder" + (urls.length === 1 ? "" : "s") + ", no credits used.",
@@ -101,7 +163,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
         height,
         steps,
         cfgScale,
-        seed,
+        seed: effectiveSeed,
         variants,
         format,
         stylePreset,
@@ -149,7 +211,10 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
         throw new Error("Venice returned no images. Try a different prompt or model.");
       }
 
-      setImages(list.map((base64) => "data:image/" + format + ";base64," + base64));
+      const urls = list.map((base64) => "data:image/" + format + ";base64," + base64);
+      setImages(urls);
+      remember(urls, trimmedPrompt, model);
+      if (seedLocked && effectiveSeed !== seed) setSeed(effectiveSeed);
       toast({
         title: "Images ready",
         description: "Generated " + list.length + " image" + (list.length === 1 ? "" : "s") + " with " + model + ".",
@@ -319,6 +384,14 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                   min={-999999999}
                   max={999999999}
                 />
+                <div className="flex items-center space-x-2 pt-1">
+                  <Checkbox
+                    id="lock-seed"
+                    checked={seedLocked}
+                    onCheckedChange={(checked) => setSeedLocked(checked === true)}
+                  />
+                  <Label htmlFor="lock-seed" className="text-xs font-normal text-gray-600">Lock seed (reuse this seed; 0 generates and locks one)</Label>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -406,10 +479,17 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
 
       <Card>
         <CardHeader>
-          <CardTitle>Generated Images</CardTitle>
-          <CardDescription>
-            {demo ? "Demo artwork will appear here; open it to download" : "Your generated images will appear here"}
-          </CardDescription>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <CardTitle>Generated Images</CardTitle>
+              <CardDescription>
+                {demo ? "Demo artwork will appear here; open it to download" : "Your generated images will appear here"}
+              </CardDescription>
+            </div>
+            {images.length > 1 && (
+              <Button type="button" variant="outline" size="sm" onClick={downloadAll}>Download all</Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {images.length > 0 ? (
@@ -433,6 +513,28 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
             <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed rounded-lg">
               <ImageIcon className="h-12 w-12 text-gray-400 mb-2" />
               <p className="text-gray-500">Generated images will appear here</p>
+            </div>
+          )}
+
+          {history.length > 0 && (
+            <div className="mt-6" data-testid="history-section">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Recent generations (kept in this browser)</h3>
+                <Button type="button" variant="outline" size="sm" onClick={clearHistory}>Clear history</Button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {history.map((item) => (
+                  <figure key={item.id} className="overflow-hidden rounded-lg border">
+                    <a href={item.images[0]} target="_blank" rel="noopener noreferrer">
+                      <img src={item.images[0]} alt={item.prompt.slice(0, 60)} className="h-24 w-full object-cover" />
+                    </a>
+                    <figcaption className="p-2 text-[11px] text-gray-500">
+                      <span className="block truncate font-medium text-gray-700">{item.prompt}</span>
+                      {item.model} - {new Date(item.createdAt).toLocaleString()}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
             </div>
           )}
         </CardContent>
