@@ -60,6 +60,18 @@ let currentImage = '';
 let currentFormat = '';
 let isModalOpen = false;
 
+const ALLOWED_IMAGE_FORMATS = new Set(['png', 'jpeg', 'jpg', 'webp', 'gif']);
+function safeImageFormat(format) {
+    const normalized = String(format || 'png').toLowerCase();
+    return ALLOWED_IMAGE_FORMATS.has(normalized) ? normalized : 'png';
+}
+function imageDataUrl(image, format) {
+    if (typeof image !== 'string') return '';
+    const base64 = image.replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return '';
+    return `data:image/${safeImageFormat(format)};base64,${base64}`;
+}
+
 // UI update functions
 function updateSliderValue(slider, valueElement) {
     valueElement.textContent = slider.value;
@@ -237,15 +249,27 @@ function displayImages(images, format) {
     }
     
     images.forEach((image, index) => {
+        const src = imageDataUrl(image, format);
+        if (!src) return;
         const imageItem = document.createElement('div');
         imageItem.className = 'image-item';
-        imageItem.innerHTML = `
-            <img src="data:image/${format};base64,${image}" alt="Generated image ${index + 1}">
-            <div class="image-actions">
-                <button class="action-btn upscale-btn" data-index="${index}">Upscale</button>
-                <button class="action-btn edit-btn" data-index="${index}">Edit</button>
-            </div>
-        `;
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = `Generated image ${index + 1}`;
+        const actions = document.createElement('div');
+        actions.className = 'image-actions';
+        const upscaleBtn = document.createElement('button');
+        upscaleBtn.className = 'action-btn upscale-btn';
+        upscaleBtn.dataset.index = String(index);
+        upscaleBtn.textContent = 'Upscale';
+        const editBtn = document.createElement('button');
+        editBtn.className = 'action-btn edit-btn';
+        editBtn.dataset.index = String(index);
+        editBtn.textContent = 'Edit';
+        actions.appendChild(upscaleBtn);
+        actions.appendChild(editBtn);
+        imageItem.appendChild(img);
+        imageItem.appendChild(actions);
         imageItem.addEventListener('click', (e) => {
             // Don't trigger modal if clicking on action buttons
             if (!e.target.classList.contains('action-btn')) {
@@ -385,7 +409,7 @@ async function getModelTraits() {
 function openModal(image, format) {
     currentImage = image;
     currentFormat = format;
-    modalImg.src = `data:image/${format};base64,${image}`;
+    modalImg.src = imageDataUrl(image, format);
     modalImg.style.transform = `scale(${currentScale})`;
     modal.classList.add('show');
     isModalOpen = true;
@@ -414,9 +438,11 @@ function resetView() {
 }
 
 function downloadImage() {
+    const src = imageDataUrl(currentImage, currentFormat);
+    if (!src) return;
     const link = document.createElement('a');
-    link.href = `data:image/${currentFormat};base64,${currentImage}`;
-    link.download = `venice-generated-image.${currentFormat}`;
+    link.href = src;
+    link.download = `venice-generated-image.${safeImageFormat(currentFormat)}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
