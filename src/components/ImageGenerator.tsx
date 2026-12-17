@@ -34,6 +34,43 @@ interface HistoryItem {
 
 const HISTORY_KEY = "venice-history-v1";
 
+function safeImageUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === "https:" || url.protocol === "blob:") return url.href;
+  } catch {
+    // Not an absolute URL
+  }
+  return null;
+}
+
+function readHistory(): HistoryItem[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry): HistoryItem[] => {
+      if (!entry || typeof entry !== "object") return [];
+      const images = Array.isArray(entry.images)
+        ? entry.images.map(safeImageUrl).filter((value: string | null): value is string => Boolean(value))
+        : [];
+      if (images.length === 0) return [];
+      return [{
+        id: String(entry.id ?? ""),
+        createdAt: String(entry.createdAt ?? ""),
+        prompt: String(entry.prompt ?? ""),
+        model: String(entry.model ?? ""),
+        images,
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
 interface ImageGeneratorProps {
   apiKey: string;
   demo?: boolean;
@@ -58,23 +95,20 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
   const [images, setImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [seedLocked, setSeedLocked] = useState(false);
-  const [history, setHistory] = useState<HistoryItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(HISTORY_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+  const [history, setHistory] = useState<HistoryItem[]>(() => readHistory());
 
   const remember = (urls: string[], promptText: string, modelName: string) => {
+    const safeUrls = urls
+      .map((value) => safeImageUrl(value))
+      .filter((value): value is string => Boolean(value))
+      .slice(0, 4);
+    if (safeUrls.length === 0) return;
     const entry: HistoryItem = {
       id: String(Date.now()) + "-" + Math.floor(Math.random() * 1000),
       createdAt: new Date().toISOString(),
       prompt: promptText,
       model: modelName,
-      images: urls.slice(0, 4),
+      images: safeUrls,
     };
     setHistory((prev) => {
       let next = [entry, ...prev].slice(0, 6);
@@ -523,17 +557,21 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                 <Button type="button" variant="outline" size="sm" onClick={clearHistory}>Clear history</Button>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {history.map((item) => (
-                  <figure key={item.id} className="overflow-hidden rounded-lg border">
-                    <a href={item.images[0]} target="_blank" rel="noopener noreferrer">
-                      <img src={item.images[0]} alt={item.prompt.slice(0, 60)} className="h-24 w-full object-cover" />
-                    </a>
-                    <figcaption className="p-2 text-[11px] text-gray-500">
-                      <span className="block truncate font-medium text-gray-700">{item.prompt}</span>
-                      {item.model} - {new Date(item.createdAt).toLocaleString()}
-                    </figcaption>
-                  </figure>
-                ))}
+                {history.map((item) => {
+                  const preview = safeImageUrl(item.images[0]);
+                  if (!preview) return null;
+                  return (
+                    <figure key={item.id} className="overflow-hidden rounded-lg border">
+                      <a href={preview} target="_blank" rel="noopener noreferrer">
+                        <img src={preview} alt={item.prompt.slice(0, 60)} className="h-24 w-full object-cover" />
+                      </a>
+                      <figcaption className="p-2 text-[11px] text-gray-500">
+                        <span className="block truncate font-medium text-gray-700">{item.prompt}</span>
+                        {item.model} - {new Date(item.createdAt).toLocaleString()}
+                      </figcaption>
+                    </figure>
+                  );
+                })}
               </div>
             </div>
           )}
