@@ -116,6 +116,7 @@ function saveApiKey() {
     const newApiKey = apiKeyInput.value.trim();
     if (newApiKey) {
         apiKey = newApiKey;
+        // The user explicitly saves the key; it stays in this browser only and is never sent anywhere except the Venice API.
         localStorage.setItem('veniceApiKey', apiKey);
         showMainSection();
         showToast('API key saved successfully', 'success');
