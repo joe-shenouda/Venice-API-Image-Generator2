@@ -94,6 +94,13 @@ vite.config.ts / tailwind.config.ts / postcss.config.js
 .github/workflows/deploy.yml       build + deploy dist/ to GitHub Pages
 ```
 
+## Roadmap
+
+- **Local generation history:** keep recent prompts, seeds and parameters in the browser for one-click reproduction.
+- **Batch and upscaling:** background batch runs across models plus client-side upscale and crop before download.
+- **Prompt helpers:** style presets with suggested negative prompts and a seed lock for consistent characters.
+- **Installable PWA:** an offline demo shell with shareable preset links.
+
 ## Notes
 
 - This is an independent front end and is not affiliated with Venice.ai.
