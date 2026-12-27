@@ -3,7 +3,7 @@
 Project page: [www.shenouda.nl/venice-api-image-generator2](https://www.shenouda.nl/venice-api-image-generator2/).
 
 
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/joe-shenouda/Venice-API-Image-Generator2/badge)](https://securityscorecards.dev/viewer/?uri=github.com/joe-shenouda/Venice-API-Image-Generator2)
+[![OpenSSF Scorecard](https://raw.githubusercontent.com/joe-shenouda/joe-shenouda/main/assets/badges/scorecard-Venice-API-Image-Generator2.svg)](https://securityscorecards.dev/viewer/?uri=github.com/joe-shenouda/Venice-API-Image-Generator2)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
