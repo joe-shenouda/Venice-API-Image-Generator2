@@ -2,12 +2,10 @@
 
 Project page: [www.shenouda.nl/venice-api-image-generator2](https://www.shenouda.nl/venice-api-image-generator2/).
 
-
 [![OpenSSF Scorecard](https://raw.githubusercontent.com/joe-shenouda/joe-shenouda/main/assets/badges/scorecard-Venice-API-Image-Generator2.svg)](https://securityscorecards.dev/viewer/?uri=github.com/joe-shenouda/Venice-API-Image-Generator2)
-
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-[![CI](https://github.com/joe-shenouda/Venice-API-Image-Generator2/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joe-shenouda/Venice-API-Image-Generator2/actions/workflows/ci.yml) [![Live demo](https://img.shields.io/badge/Live%20demo-online-2ea44f?style=flat-square)](https://joe-shenouda.github.io/Venice-API-Image-Generator2/)
+[![CI](https://github.com/joe-shenouda/Venice-API-Image-Generator2/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joe-shenouda/Venice-API-Image-Generator2/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/Live%20demo-online-2ea44f?style=flat-square)](https://joe-shenouda.github.io/Venice-API-Image-Generator2/)
 
 A clean browser interface for the [Venice AI](https://venice.ai) image generation API. Enter your own Venice API key or try **demo mode** without a key, write a prompt, pick a model, style and aspect ratio, tune the generation settings and get your images back on the same page. Everything runs client-side: there is no backend, no account and no database.
 
