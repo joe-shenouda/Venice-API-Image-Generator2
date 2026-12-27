@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, Image as ImageIcon } from "lucide-react";
+import { Loader2, Image as ImageIcon, Download, Upload } from "lucide-react";
 import ImageModal from "@/components/ImageModal";
 import {
   API_URL,
@@ -23,6 +23,15 @@ import {
   describeVeniceError,
   resolveAspect,
 } from "@/lib/venice";
+import {
+  PROMPT_HISTORY_KEY,
+  appendPromptHistory,
+  parsePresetJson,
+  readPromptHistory,
+  serializePreset,
+  type GenerationPreset,
+  type PromptHistoryEntry,
+} from "@/lib/presets";
 
 interface HistoryItem {
   id: string;
@@ -96,6 +105,111 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
   const [loading, setLoading] = useState(false);
   const [seedLocked, setSeedLocked] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>(() => readHistory());
+  const [promptHistory, setPromptHistory] = useState<PromptHistoryEntry[]>(() => {
+    try {
+      return readPromptHistory(localStorage.getItem(PROMPT_HISTORY_KEY));
+    } catch {
+      return [];
+    }
+  });
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const currentPreset = (overridePrompt?: string, overrideSeed?: number): GenerationPreset => ({
+    prompt: overridePrompt !== undefined ? overridePrompt : prompt,
+    negativePrompt,
+    model,
+    width,
+    height,
+    steps,
+    cfgScale,
+    seed: overrideSeed !== undefined ? overrideSeed : seed,
+    seedLocked,
+    variants,
+    format,
+    stylePreset,
+    safeMode,
+    hideWatermark,
+    embedExifMetadata,
+    loraStrength,
+  });
+
+  const applyPreset = (preset: GenerationPreset) => {
+    setPrompt(preset.prompt);
+    setNegativePrompt(preset.negativePrompt);
+    setModel(preset.model);
+    setWidth(preset.width);
+    setHeight(preset.height);
+    setSteps(preset.steps);
+    setCfgScale(preset.cfgScale);
+    setSeed(preset.seed);
+    setSeedLocked(preset.seedLocked);
+    setVariants(preset.variants);
+    setFormat(preset.format);
+    setStylePreset(preset.stylePreset);
+    setSafeMode(preset.safeMode);
+    setHideWatermark(preset.hideWatermark);
+    setEmbedExifMetadata(preset.embedExifMetadata);
+    setLoraStrength(preset.loraStrength);
+  };
+
+  const recordPromptPreset = (promptText: string, effectiveSeedValue: number) => {
+    setPromptHistory((prev) => {
+      const next = appendPromptHistory(prev, currentPreset(promptText, effectiveSeedValue));
+      try {
+        localStorage.setItem(PROMPT_HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
+  };
+
+  const clearPromptHistory = () => {
+    setPromptHistory([]);
+    try {
+      localStorage.removeItem(PROMPT_HISTORY_KEY);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const exportPreset = () => {
+    const json = serializePreset(currentPreset());
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "venice-preset.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast({
+      title: "Preset exported",
+      description: "Saved non-sensitive generation settings to venice-preset.json (API key excluded).",
+    });
+  };
+
+  const handleImportPreset = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = parsePresetJson(text);
+      applyPreset(imported);
+      toast({
+        title: "Preset imported",
+        description: "Restored generation settings from " + file.name + ".",
+      });
+    } catch (err) {
+      toast({
+        title: "Import failed",
+        description: err instanceof Error ? err.message : "Could not read preset file.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const remember = (urls: string[], promptText: string, modelName: string) => {
     const safeUrls = urls
@@ -181,6 +295,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
         });
         setImages(urls);
         remember(urls, trimmedPrompt, model);
+        recordPromptPreset(trimmedPrompt, effectiveSeed);
         if (seedLocked && effectiveSeed !== seed) setSeed(effectiveSeed);
         toast({
           title: "Demo images ready",
@@ -248,6 +363,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
       const urls = list.map((base64) => "data:image/" + format + ";base64," + base64);
       setImages(urls);
       remember(urls, trimmedPrompt, model);
+      recordPromptPreset(trimmedPrompt, effectiveSeed);
       if (seedLocked && effectiveSeed !== seed) setSeed(effectiveSeed);
       toast({
         title: "Images ready",
@@ -270,12 +386,40 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <Card>
         <CardHeader>
-          <CardTitle>Image Generator</CardTitle>
-          <CardDescription>
-            {demo
-              ? "Demo mode: images are rendered locally as SVG placeholders"
-              : "Generate images using the Venice API"}
-          </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle>Image Generator</CardTitle>
+              <CardDescription>
+                {demo
+                  ? "Demo mode: images are rendered locally as SVG placeholders"
+                  : "Generate images using the Venice API"}
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportPreset}
+                className="hidden"
+                aria-label="Import preset JSON file"
+              />
+              <Button type="button" variant="outline" size="sm" onClick={exportPreset} data-testid="export-preset">
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Export JSON
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => importInputRef.current?.click()}
+                data-testid="import-preset"
+              >
+                <Upload className="mr-1.5 h-3.5 w-3.5" />
+                Import JSON
+              </Button>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -573,6 +717,44 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {promptHistory.length > 0 && (
+            <div className="mt-6" data-testid="prompt-history-section">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Saved prompts &amp; presets (non-sensitive)</h3>
+                <Button type="button" variant="outline" size="sm" onClick={clearPromptHistory}>Clear prompts</Button>
+              </div>
+              <ul className="space-y-2">
+                {promptHistory.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-gray-800">{entry.preset.prompt}</p>
+                      <p className="text-gray-500">
+                        {entry.preset.model} · {entry.preset.width}x{entry.preset.height} · seed {entry.preset.seed}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        applyPreset(entry.preset);
+                        toast({
+                          title: "Preset restored",
+                          description: "Loaded prompt and generation settings.",
+                        });
+                      }}
+                    >
+                      Restore
+                    </Button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </CardContent>
