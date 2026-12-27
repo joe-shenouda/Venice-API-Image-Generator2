@@ -20,15 +20,16 @@ A clean browser interface for the [Venice AI](https://venice.ai) image generatio
 
 ## Features
 
+- **Side-by-Side A/B Model Comparison:** Compare two Venice models simultaneously on the exact same prompt and locked seed in both Live BYOK and Demo modes.
+- **Visual Prompt Craft Builder & Negative Packs:** 1-click Lighting, Camera/Lens, and Art Style chips, Negative Prompt packs (*Clean Photo*, *No Text/Watermarks*, *Clean Anatomy*), and a *Surprise Me* curated prompt generator.
+- **In-Browser Canvas Post-Editor:** Open any generated image to adjust Brightness, Contrast, and Saturation, apply 5 LUT presets (*Cinematic*, *Noir B&W*, *Warm Film*, *Cyber Cool*), flip horizontally, and export edited PNG or WebP directly in the browser.
+- **Searchable Prompt & Preset Vault:** Export/import non-sensitive preset JSON files (API keys excluded) and search/restore saved prompts in one click.
 - **Demo mode** - renders deterministic SVG placeholder artwork locally in the browser from your prompt, model, style preset, seed and aspect ratio. No request is sent to Venice and no credits are used, so the full flow is testable without a key.
 - **Bring your own key (BYOK)** - a password-style input asks for your Venice API key before generating. By default the key is held only in the page's memory for the current tab and is sent only to `api.venice.ai` in the `Authorization: Bearer ...` header. Ticking **Remember this key on this device** opts in to storing it in this browser's local storage; **Change API Key** clears it again.
-- **Prompting** - prompt and negative prompt fields (prompts are trimmed and required).
 - **Model picker** - HiDream (default), Venice SD3.5, Lustify SDXL, Lustify V7, Qwen Image and WAI Illustrious.
 - **Aspect ratio presets** - Square 1:1 (1024x1024), Landscape 16:9 (1280x720), Portrait 9:16 (720x1280), Classic 4:3 (1152x864) and Tall 3:4 (864x1152), plus fine-grained width and height sliders.
-- **Full creative control** - steps (20), CFG scale (7.5), seed, number of variants, output format (WebP, PNG, JPEG), style preset (3D Model, Analog Film, Anime, Cinematic, Comic Book, Digital Art, Enhance, Fantasy Art, Isometric, Line Art, Low Poly, Neon Punk, Origami, Photographic, Pixel Art, Texture), Safe Mode, hide watermark, embed EXIF metadata and a LoRA strength slider.
+- **Full creative control** - steps (20), CFG scale (7.5), seed, seed locking, number of variants (1–4), output format (WebP, PNG, JPEG), style presets, Safe Mode, hide watermark, embed EXIF metadata and LoRA strength slider.
 - **Error handling** - API responses are parsed into human-readable messages for 400, 401, 402, 403, 404, 413, 415, 422, 429, 500 and 502/503/504, with timeouts (180 s) and offline/CORS failures reported clearly through toasts.
-- **Gallery + modal preview** - generated images appear in a results grid; open one to zoom, pan, reset, go fullscreen or download it.
-- **UX details** - toast notifications, loading spinner and a responsive layout built from shadcn/ui-style Radix components.
 
 ## Tech stack
 
