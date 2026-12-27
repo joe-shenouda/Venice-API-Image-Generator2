@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, Image as ImageIcon, Download, Upload } from "lucide-react";
+import { Loader2, Image as ImageIcon, Download, Upload, Sparkles, Columns2 } from "lucide-react";
 import ImageModal from "@/components/ImageModal";
 import {
   API_URL,
@@ -32,6 +32,12 @@ import {
   type GenerationPreset,
   type PromptHistoryEntry,
 } from "@/lib/presets";
+import {
+  PROMPT_CHIPS,
+  NEGATIVE_PACKS,
+  SURPRISE_PROMPTS,
+  appendPromptClause,
+} from "@/lib/promptCraft";
 
 interface HistoryItem {
   id: string;
@@ -102,6 +108,10 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
   const [embedExifMetadata, setEmbedExifMetadata] = useState(false);
   const [loraStrength, setLoraStrength] = useState(50);
   const [images, setImages] = useState<string[]>([]);
+  const [imageLabels, setImageLabels] = useState<string[]>([]);
+  const [compareEnabled, setCompareEnabled] = useState(false);
+  const [compareModel, setCompareModel] = useState("venice-sd35");
+  const [promptSearch, setPromptSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [seedLocked, setSeedLocked] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>(() => readHistory());
@@ -257,6 +267,58 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
 
   const activeAspect = resolveAspect(width, height);
 
+  const fetchModelImages = async (targetModel: string, trimmedPrompt: string, effectiveSeed: number, count: number): Promise<string[]> => {
+    const requestBody = buildRequestPayload({
+      prompt: trimmedPrompt,
+      negativePrompt,
+      model: targetModel,
+      width,
+      height,
+      steps,
+      cfgScale,
+      seed: effectiveSeed,
+      variants: count,
+      format,
+      stylePreset,
+      safeMode,
+      hideWatermark,
+      embedExifMetadata,
+      loraStrength,
+    });
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 180000);
+    let response: Response;
+    try {
+      response = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+    } catch (networkError) {
+      throw new Error(describeNetworkError(networkError), { cause: networkError });
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    const rawBody = await response.text();
+    if (!response.ok) throw new Error(describeVeniceError(response.status, rawBody));
+
+    let data: { images?: unknown };
+    try { data = JSON.parse(rawBody); }
+    catch { throw new Error("Venice returned a response that could not be read. Please try again."); }
+
+    const list = Array.isArray(data.images)
+      ? data.images.filter((item): item is string => typeof item === "string" && item.length > 0)
+      : [];
+    if (list.length === 0) throw new Error("Venice returned no images. Try a different prompt or model.");
+    return list.map((base64) => "data:image/" + format + ";base64," + base64);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedPrompt = prompt.trim();
@@ -279,95 +341,64 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
 
     setLoading(true);
     setImages([]);
-    const effectiveSeed = seedLocked && !seed ? Math.floor(Math.random() * 999999999) + 1 : seed;
+    setImageLabels([]);
+    const effectiveSeed = (seedLocked || compareEnabled) && !seed ? Math.floor(Math.random() * 999999999) + 1 : seed;
+    const modelsToRun = compareEnabled && compareModel !== model ? [model, compareModel] : [model];
+    const perModelCount = modelsToRun.length > 1 ? 1 : variants;
 
     try {
       if (demo) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        const urls = demoImageDataUrls({
-          prompt: trimmedPrompt,
-          width,
-          height,
-          stylePreset,
-          seed: effectiveSeed,
-          variants,
-          model,
-        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const urls: string[] = [];
+        const labels: string[] = [];
+        for (const m of modelsToRun) {
+          const batch = demoImageDataUrls({
+            prompt: trimmedPrompt,
+            width,
+            height,
+            stylePreset,
+            seed: effectiveSeed,
+            variants: perModelCount,
+            model: m,
+          });
+          batch.forEach((u, i) => {
+            urls.push(u);
+            labels.push(modelsToRun.length > 1 ? (m === model ? "Model A: " + m : "Model B: " + m) : m + " #" + (i + 1));
+          });
+        }
         setImages(urls);
-        remember(urls, trimmedPrompt, model);
+        setImageLabels(labels);
+        remember(urls, trimmedPrompt, modelsToRun.join(" vs "));
         recordPromptPreset(trimmedPrompt, effectiveSeed);
         if (seedLocked && effectiveSeed !== seed) setSeed(effectiveSeed);
         toast({
-          title: "Demo images ready",
-          description: "Rendered locally in your browser - " + urls.length + " placeholder" + (urls.length === 1 ? "" : "s") + ", no credits used.",
+          title: modelsToRun.length > 1 ? "A/B demo comparison ready" : "Demo images ready",
+          description: "Rendered " + urls.length + " local artwork(s), no credits used.",
         });
         return;
       }
 
-      const requestBody = buildRequestPayload({
-        prompt: trimmedPrompt,
-        negativePrompt,
-        model,
-        width,
-        height,
-        steps,
-        cfgScale,
-        seed: effectiveSeed,
-        variants,
-        format,
-        stylePreset,
-        safeMode,
-        hideWatermark,
-        embedExifMetadata,
-        loraStrength,
+      const batches = await Promise.all(
+        modelsToRun.map((m) => fetchModelImages(m, trimmedPrompt, effectiveSeed, perModelCount))
+      );
+      const urls: string[] = [];
+      const labels: string[] = [];
+      batches.forEach((batch, bIdx) => {
+        const m = modelsToRun[bIdx];
+        batch.forEach((u, i) => {
+          urls.push(u);
+          labels.push(modelsToRun.length > 1 ? (bIdx === 0 ? "Model A: " + m : "Model B: " + m) : m + " #" + (i + 1));
+        });
       });
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 180000);
-      let response: Response;
-      try {
-        response = await fetch(API_URL, {
-          method: "POST",
-          headers: {
-            "Authorization": "Bearer " + apiKey,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(requestBody),
-          signal: controller.signal,
-        });
-      } catch (networkError) {
-        throw new Error(describeNetworkError(networkError), { cause: networkError });
-      } finally {
-        clearTimeout(timeout);
-      }
-
-      const rawBody = await response.text();
-      if (!response.ok) {
-        throw new Error(describeVeniceError(response.status, rawBody));
-      }
-
-      let data: { images?: unknown };
-      try {
-        data = JSON.parse(rawBody);
-      } catch {
-        throw new Error("Venice returned a response that could not be read. Please try again.");
-      }
-
-      const list = Array.isArray(data.images)
-        ? data.images.filter((item): item is string => typeof item === "string" && item.length > 0)
-        : [];
-      if (list.length === 0) {
-        throw new Error("Venice returned no images. Try a different prompt or model.");
-      }
-
-      const urls = list.map((base64) => "data:image/" + format + ";base64," + base64);
       setImages(urls);
-      remember(urls, trimmedPrompt, model);
+      setImageLabels(labels);
+      remember(urls, trimmedPrompt, modelsToRun.join(" vs "));
       recordPromptPreset(trimmedPrompt, effectiveSeed);
       if (seedLocked && effectiveSeed !== seed) setSeed(effectiveSeed);
       toast({
-        title: "Images ready",
-        description: "Generated " + list.length + " image" + (list.length === 1 ? "" : "s") + " with " + model + ".",
+        title: modelsToRun.length > 1 ? "A/B comparison ready" : "Images ready",
+        description: "Generated " + urls.length + " image" + (urls.length === 1 ? "" : "s") + " with " + modelsToRun.join(" vs ") + ".",
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to generate image";
@@ -424,7 +455,22 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="prompt">Prompt *</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="prompt">Prompt *</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => {
+                    const pick = SURPRISE_PROMPTS[Math.floor(Math.random() * SURPRISE_PROMPTS.length)];
+                    setPrompt(pick);
+                  }}
+                >
+                  <Sparkles className="mr-1 h-3.5 w-3.5" />
+                  Surprise me
+                </Button>
+              </div>
               <Textarea
                 id="prompt"
                 value={prompt}
@@ -433,10 +479,37 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                 required
                 rows={3}
               />
+              <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Prompt craft chips">
+                {PROMPT_CHIPS.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setPrompt((prev) => appendPromptClause(prev, chip.snippet))}
+                    className="rounded-full border px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                    title={"Append: " + chip.snippet}
+                  >
+                    + {chip.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="negative-prompt">Negative Prompt</Label>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <Label htmlFor="negative-prompt">Negative Prompt</Label>
+                <div className="flex flex-wrap gap-1">
+                  {NEGATIVE_PACKS.map((pack) => (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      onClick={() => setNegativePrompt((prev) => appendPromptClause(prev, pack.terms))}
+                      className="rounded border px-1.5 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      + {pack.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Textarea
                 id="negative-prompt"
                 value={negativePrompt}
@@ -473,7 +546,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="model">Model</Label>
+                <Label htmlFor="model">Model {compareEnabled ? "(A)" : ""}</Label>
                 <Select value={model} onValueChange={setModel}>
                   <SelectTrigger id="model">
                     <SelectValue placeholder="Select model" />
@@ -484,22 +557,49 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                     ))}
                   </SelectContent>
                 </Select>
+                <div className="flex items-center space-x-2 pt-1">
+                  <Checkbox
+                    id="compare-models"
+                    checked={compareEnabled}
+                    onCheckedChange={(checked) => setCompareEnabled(checked === true)}
+                  />
+                  <Label htmlFor="compare-models" className="text-xs font-normal text-gray-600 inline-flex items-center gap-1">
+                    <Columns2 className="h-3.5 w-3.5" /> Side-by-Side A/B compare
+                  </Label>
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="style-preset">Style Preset</Label>
-                <Select value={stylePreset} onValueChange={setStylePreset}>
-                  <SelectTrigger id="style-preset">
-                    <SelectValue placeholder="Select style" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {STYLE_PRESETS.map((preset) => (
-                      <SelectItem key={preset} value={preset}>{preset}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {compareEnabled ? (
+                <div className="space-y-2">
+                  <Label htmlFor="compare-model">Compare Model (B)</Label>
+                  <Select value={compareModel} onValueChange={setCompareModel}>
+                    <SelectTrigger id="compare-model">
+                      <SelectValue placeholder="Select 2nd model" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MODELS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-gray-500">Runs Model A &amp; Model B in parallel with the same prompt and seed.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="style-preset">Style Preset</Label>
+                  <Select value={stylePreset} onValueChange={setStylePreset}>
+                    <SelectTrigger id="style-preset">
+                      <SelectValue placeholder="Select style" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None</SelectItem>
+                      {STYLE_PRESETS.map((preset) => (
+                        <SelectItem key={preset} value={preset}>{preset}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -674,6 +774,11 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-testid="results-grid">
               {images.map((src, index) => (
                 <div key={index} className="border rounded-lg overflow-hidden relative group">
+                  {imageLabels[index] && (
+                    <span className="absolute top-2 left-2 z-10 rounded bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white">
+                      {imageLabels[index]}
+                    </span>
+                  )}
                   <img
                     src={src}
                     alt={"Generated image " + (index + 1)}
@@ -722,12 +827,23 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
 
           {promptHistory.length > 0 && (
             <div className="mt-6" data-testid="prompt-history-section">
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Saved prompts &amp; presets (non-sensitive)</h3>
-                <Button type="button" variant="outline" size="sm" onClick={clearPromptHistory}>Clear prompts</Button>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Saved prompts &amp; presets ({promptHistory.length})</h3>
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={promptSearch}
+                    onChange={(e) => setPromptSearch(e.target.value)}
+                    placeholder="Filter prompts..."
+                    aria-label="Filter saved prompts"
+                    className="h-8 w-36 text-xs"
+                  />
+                  <Button type="button" variant="outline" size="sm" onClick={clearPromptHistory}>Clear</Button>
+                </div>
               </div>
               <ul className="space-y-2">
-                {promptHistory.map((entry) => (
+                {promptHistory
+                  .filter((entry) => !promptSearch.trim() || entry.preset.prompt.toLowerCase().includes(promptSearch.trim().toLowerCase()) || entry.preset.model.toLowerCase().includes(promptSearch.trim().toLowerCase()))
+                  .map((entry) => (
                   <li
                     key={entry.id}
                     className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
