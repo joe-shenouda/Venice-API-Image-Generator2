@@ -66,7 +66,7 @@ const Index = () => {
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="container mx-auto px-4">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold mb-2">Venice API Image Generator</h1>
+          <h1 className="text-3xl font-bold mb-2">Venice.AI API Image Generator</h1>
           <p className="text-gray-600">Generate stunning images using the Venice API</p>
         </div>
 
@@ -83,7 +83,7 @@ const Index = () => {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-4">
                 <div>
-                  <CardTitle>Venice API Image Generator</CardTitle>
+                  <CardTitle>Venice.AI API Image Generator</CardTitle>
                   <CardDescription>
                     {demo
                       ? "Demo mode - explore the interface and generate placeholder artwork without a key"
