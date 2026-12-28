@@ -25,7 +25,38 @@ export const ASPECT_RATIOS: AspectRatio[] = [
   { id: "3:4", label: "Tall", width: 864, height: 1152 },
 ];
 
-export const MODELS: { value: string; label: string }[] = [
+export interface ImageModelConstraints {
+  promptCharacterLimit?: number;
+  aspectRatios?: string[];
+  defaultAspectRatio?: string;
+  resolutions?: string[];
+  defaultResolution?: string;
+  qualities?: string[];
+  defaultQuality?: string;
+  steps?: { default?: number; max?: number };
+}
+
+export interface ImageModel {
+  value: string;
+  label: string;
+  constraints?: ImageModelConstraints;
+}
+
+export interface TextModel {
+  value: string;
+  label: string;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant" | "system";
+  content: string;
+}
+
+export const MODELS_URL = "https://api.venice.ai/api/v1/models?type=image";
+export const TEXT_MODELS_URL = "https://api.venice.ai/api/v1/models?type=text";
+export const CHAT_URL = "https://api.venice.ai/api/v1/chat/completions";
+
+export const MODELS: ImageModel[] = [
   { value: "hidream", label: "HiDream" },
   { value: "venice-sd35", label: "Venice SD3.5" },
   { value: "lustify-sdxl", label: "Lustify SDXL" },
@@ -69,6 +100,9 @@ export interface GenerateOptions {
   hideWatermark: boolean;
   embedExifMetadata: boolean;
   loraStrength: number;
+  modelConstraints?: ImageModelConstraints;
+  resolution?: string;
+  quality?: string;
 }
 
 export function resolveAspect(width: number, height: number): string | null {
@@ -76,27 +110,181 @@ export function resolveAspect(width: number, height: number): string | null {
   return match ? match.id : null;
 }
 
+export function resolveAspectRatioForModel(aspectRatios: string[], defaultRatio: string | undefined, width: number, height: number): string {
+  if (!aspectRatios.length) return defaultRatio || "1:1";
+  const preset = resolveAspect(width, height);
+  if (preset && aspectRatios.includes(preset)) return preset;
+  const target = width / height;
+  let best = aspectRatios[0];
+  let bestDiff = Number.POSITIVE_INFINITY;
+  for (const ratio of aspectRatios) {
+    const parts = String(ratio).split(":").map(Number);
+    if (parts.length !== 2 || !parts[0] || !parts[1]) continue;
+    const diff = Math.abs(Math.log((parts[0] / parts[1]) / target));
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = ratio;
+    }
+  }
+  if (defaultRatio && aspectRatios.includes(defaultRatio) && bestDiff > 0.05) return defaultRatio;
+  return best;
+}
+
 export function buildRequestPayload(options: GenerateOptions): Record<string, unknown> {
+  const constraints = options.modelConstraints;
+  const aspectRatios = constraints && Array.isArray(constraints.aspectRatios) ? constraints.aspectRatios : [];
+  const isAspectModel = aspectRatios.length > 0;
   const payload: Record<string, unknown> = {
     prompt: options.prompt.trim(),
     negative_prompt: options.negativePrompt,
     model: options.model,
-    width: options.width,
-    height: options.height,
-    steps: options.steps,
-    cfg_scale: options.cfgScale,
     seed: options.seed || undefined,
     variants: options.variants,
     format: options.format,
     safe_mode: options.safeMode,
     hide_watermark: options.hideWatermark,
     embed_exif_metadata: options.embedExifMetadata,
-    lora_strength: options.loraStrength,
   };
+  if (isAspectModel) {
+    payload.aspect_ratio = resolveAspectRatioForModel(aspectRatios, constraints?.defaultAspectRatio, options.width, options.height);
+    const resolutions = constraints?.resolutions || [];
+    if (resolutions.length) {
+      payload.resolution = options.resolution && resolutions.includes(options.resolution)
+        ? options.resolution
+        : (constraints?.defaultResolution || resolutions[0]);
+    }
+    const qualities = constraints?.qualities || [];
+    if (qualities.length) {
+      payload.quality = options.quality && qualities.includes(options.quality)
+        ? options.quality
+        : (constraints?.defaultQuality || qualities[0]);
+    }
+    const maxSteps = constraints?.steps?.max || 0;
+    if (maxSteps > 0) payload.steps = Math.max(1, Math.min(options.steps, maxSteps));
+  } else {
+    payload.width = options.width;
+    payload.height = options.height;
+    const maxSteps = constraints?.steps?.max;
+    if (typeof maxSteps === "number" && maxSteps > 0) {
+      payload.steps = Math.max(1, Math.min(options.steps, maxSteps));
+    } else if (!constraints || typeof maxSteps !== "number") {
+      payload.steps = options.steps;
+    }
+    payload.cfg_scale = options.cfgScale;
+    payload.lora_strength = options.loraStrength;
+  }
   if (options.stylePreset && options.stylePreset !== "none") {
     payload.style_preset = options.stylePreset;
   }
   return payload;
+}
+
+export async function fetchImageModels(apiKey?: string): Promise<ImageModel[]> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (apiKey) headers.Authorization = "Bearer " + apiKey;
+  const response = await fetch(MODELS_URL, { headers });
+  if (!response.ok) throw new Error("Model list request failed: HTTP " + response.status);
+  const data: unknown = await response.json();
+  const entries = data && typeof data === "object" && Array.isArray((data as { data?: unknown }).data)
+    ? ((data as { data: unknown[] }).data)
+    : [];
+  const live: ImageModel[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id : "";
+    if (!id || seen.has(id)) continue;
+    const spec = record.model_spec && typeof record.model_spec === "object"
+      ? (record.model_spec as Record<string, unknown>)
+      : {};
+    if (spec.offline === true) continue;
+    seen.add(id);
+    const name = typeof spec.name === "string" && spec.name.trim() ? spec.name.trim() : id;
+    const constraints = spec.constraints && typeof spec.constraints === "object"
+      ? (spec.constraints as ImageModelConstraints)
+      : undefined;
+    live.push({ value: id, label: name, constraints });
+  }
+  const legacy = MODELS.filter((m) => !seen.has(m.value));
+  return [...legacy, ...live];
+}
+
+export async function fetchTextModels(apiKey?: string): Promise<TextModel[]> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (apiKey) headers.Authorization = "Bearer " + apiKey;
+  const response = await fetch(TEXT_MODELS_URL, { headers });
+  if (!response.ok) throw new Error("Text model list request failed: HTTP " + response.status);
+  const data: unknown = await response.json();
+  const entries = data && typeof data === "object" && Array.isArray((data as { data?: unknown }).data)
+    ? ((data as { data: unknown[] }).data)
+    : [];
+  const models: TextModel[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id : "";
+    if (!id || seen.has(id)) continue;
+    const spec = record.model_spec && typeof record.model_spec === "object"
+      ? (record.model_spec as Record<string, unknown>)
+      : {};
+    if (spec.offline === true) continue;
+    seen.add(id);
+    const name = typeof spec.name === "string" && spec.name.trim() ? spec.name.trim() : id;
+    models.push({ value: id, label: name });
+  }
+  return models;
+}
+
+export async function sendChatCompletion(apiKey: string, model: string, messages: ChatMessage[]): Promise<string> {
+  const response = await fetch(CHAT_URL, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ model, messages }),
+  });
+  const rawBody = await response.text();
+  if (!response.ok) throw new Error(describeVeniceChatError(response.status, rawBody));
+  let data: unknown;
+  try {
+    data = JSON.parse(rawBody);
+  } catch {
+    throw new Error("Venice returned a chat response that could not be read.");
+  }
+  const record = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const choices = Array.isArray(record.choices) ? record.choices : [];
+  const first = choices[0] && typeof choices[0] === "object" ? (choices[0] as Record<string, unknown>) : {};
+  const message = first.message && typeof first.message === "object" ? (first.message as Record<string, unknown>) : {};
+  let content = message.content;
+  if (Array.isArray(content)) {
+    content = content.map((part) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part === "object") {
+        const text = (part as Record<string, unknown>).text;
+        return typeof text === "string" ? text : "";
+      }
+      return "";
+    }).join("");
+  }
+  if ((typeof content !== "string" || !content.trim()) && typeof message.reasoning_content === "string") {
+    content = message.reasoning_content;
+  }
+  if (typeof content !== "string" || !content.trim()) {
+    throw new Error("Venice returned an empty chat response. Try another model.");
+  }
+  return content.trim();
+}
+
+export function describeVeniceChatError(status: number, bodyText?: string): string {
+  const detail = extractErrorDetail(bodyText || "");
+  const suffix = detail ? " Details: " + detail : "";
+  if (status === 400) {
+    return "Venice rejected the chat request (400). Check the selected model and message." + suffix;
+  }
+  return describeVeniceError(status, bodyText);
 }
 
 export function escapeXml(value: string): string {

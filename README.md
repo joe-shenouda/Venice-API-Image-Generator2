@@ -26,10 +26,11 @@ A clean browser interface for the [Venice AI](https://venice.ai) image generatio
 - **Searchable Prompt & Preset Vault:** Export/import non-sensitive preset JSON files (API keys excluded) and search/restore saved prompts in one click.
 - **Demo mode** - renders deterministic SVG placeholder artwork locally in the browser from your prompt, model, style preset, seed and aspect ratio. No request is sent to Venice and no credits are used, so the full flow is testable without a key.
 - **Bring your own key (BYOK)** - a password-style input asks for your Venice API key before generating. By default the key is held only in the page's memory for the current tab and is sent only to `api.venice.ai` in the `Authorization: Bearer ...` header. Ticking **Remember this key on this device** opts in to storing it in this browser's local storage; **Change API Key** clears it again.
-- **Model picker** - HiDream (default), Venice SD3.5, Lustify SDXL, Lustify V7, Qwen Image and WAI Illustrious.
+- **All Venice image models** - loads the live catalog from GET /api/v1/models?type=image (Flux, GPT Image, Nano Banana, Seedream, Qwen Image, Krea, Ideogram, Grok Imagine, Lustify, Venice SD3.5, WAI Illustrious and more) with HiDream kept as a legacy fallback. Aspect-ratio models automatically switch to their supported aspect ratio, resolution, quality and step limits.
+- **Chat tab** - chat with all Venice text models (from GET /api/v1/models?type=text) through the OpenAI-compatible POST /api/v1/chat/completions endpoint, with conversation bubbles, model search/filter, Enter to send and clear chat.
 - **Aspect ratio presets** - Square 1:1 (1024x1024), Landscape 16:9 (1280x720), Portrait 9:16 (720x1280), Classic 4:3 (1152x864) and Tall 3:4 (864x1152), plus fine-grained width and height sliders.
 - **Full creative control** - steps (20), CFG scale (7.5), seed, seed locking, number of variants (1–4), output format (WebP, PNG, JPEG), style presets, Safe Mode, hide watermark, embed EXIF metadata and LoRA strength slider.
-- **Error handling** - API responses are parsed into human-readable messages for 400, 401, 402, 403, 404, 413, 415, 422, 429, 500 and 502/503/504, with timeouts (180 s) and offline/CORS failures reported clearly through toasts.
+- **Error handling** - API responses are parsed into human-readable messages for 400, 401, 402, 403, 404, 413, 415, 422, 429, 500 and 502/503/504, including a 30-step guidance hint when a model rejects Steps=50, with timeouts (180 s) and offline/CORS failures reported clearly through toasts.
 
 ## Tech stack
 
@@ -72,7 +73,7 @@ Pushes to `main` run `.github/workflows/deploy.yml`: it installs with `npm ci`, 
 
 ## Tests and CI
 
-- `tests/venice.test.mjs` uses the built-in `node --test` runner against the pure helpers in `src/lib/venice.ts`: aspect presets stay on the slider grid, payload building (trimmed prompt, optional seed/style preset), XML escaping, deterministic demo SVG generation, demo data URLs, and the HTTP/network error-message mapping (8 tests).
+- `tests/venice.test.mjs` uses the built-in `node --test` runner against the pure helpers in `src/lib/venice.ts`: aspect presets stay on the slider grid, payload building (trimmed prompt, optional seed/style preset), XML escaping, deterministic demo SVG generation, demo data URLs, and the HTTP/network error-message mapping (now covering model constraints, aspect-ratio resolution/quality payloads, step caps, chat errors and the 30-step guidance).
 - `.github/workflows/ci.yml` runs lint, tests and the production build on every push and pull request to `main`; `deploy.yml` runs the same checks before deploying to Pages.
 
 ## Project structure

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import ApiKeyInput from "@/components/ApiKeyInput";
 import ImageGenerator from "@/components/ImageGenerator";
+import ChatPanel from "@/components/ChatPanel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -19,6 +20,7 @@ const readStoredKey = (): string => {
 
 const Index = () => {
   const [apiKey, setApiKey] = useState<string>(() => readStoredKey());
+  const [mode, setMode] = useState<"image" | "chat">("image");
   const [demo, setDemo] = useState(false);
   const [remembered, setRemembered] = useState<boolean>(() => readStoredKey() !== "");
 
@@ -67,7 +69,7 @@ const Index = () => {
       <div className="container mx-auto px-4">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold mb-2">Venice.AI API Image Generator</h1>
-          <p className="text-gray-600">Generate stunning images using the Venice API</p>
+          <p className="text-gray-600">Generate images, compare models and chat with the Venice API</p>
         </div>
 
         {!apiKey && !demo ? (
@@ -91,13 +93,21 @@ const Index = () => {
                         ? "Using the API key saved on this device"
                         : "Using your API key for this tab only"}
                   </CardDescription>
+                  <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Mode">
+                    <Button type="button" size="sm" variant={mode === "image" ? "default" : "outline"} aria-pressed={mode === "image"} onClick={() => setMode("image")} data-testid="tab-image">
+                      Image Generator
+                    </Button>
+                    <Button type="button" size="sm" variant={mode === "chat" ? "default" : "outline"} aria-pressed={mode === "chat"} onClick={() => setMode("chat")} data-testid="tab-chat">
+                      Chat
+                    </Button>
+                  </div>
                 </div>
                 <Button variant="outline" onClick={handleClearKey}>
                   {demo ? "Add API Key" : "Change API Key"}
                 </Button>
               </CardHeader>
               <CardContent>
-                {demo && (
+                {demo && mode === "image" && (
                   <div
                     role="status"
                     data-testid="demo-banner"
@@ -106,7 +116,12 @@ const Index = () => {
                     Demo mode is on. Prompts are rendered locally as SVG artwork and never sent to Venice. Click "Add API Key" to generate real images.
                   </div>
                 )}
-                <ImageGenerator apiKey={apiKey} demo={demo} />
+                <div className={mode === "image" ? "" : "hidden"}>
+                  <ImageGenerator apiKey={apiKey} demo={demo} />
+                </div>
+                <div className={mode === "chat" ? "" : "hidden"}>
+                  <ChatPanel apiKey={apiKey} demo={demo} />
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -142,6 +157,7 @@ const Index = () => {
                 <h3 className="font-semibold mb-2">API Features</h3>
                 <ul className="text-sm text-gray-600 list-disc pl-5 space-y-1">
                   <li>Image Generation: Create images from text prompts</li>
+                  <li>Chat Completions: Chat with all Venice text models through the OpenAI-compatible API</li>
                   <li>Upscale and Enhance: Improve image quality</li>
                   <li>Edit (Inpaint): Modify specific parts of images</li>
                   <li>Image Styles: Apply artistic styles to images</li>

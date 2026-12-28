@@ -9,9 +9,11 @@ import {
   buildRequestPayload,
   demoImageDataUrls,
   describeNetworkError,
+  describeVeniceChatError,
   describeVeniceError,
   escapeXml,
   resolveAspect,
+  resolveAspectRatioForModel,
 } from "../src/lib/venice.ts";
 
 const baseOptions = {
@@ -98,6 +100,59 @@ test("describeVeniceError gives actionable messages per status", () => {
   assert.match(describeVeniceError(503), /temporarily unavailable/);
   assert.match(describeVeniceError(418, "short and stout"), /HTTP 418.*short and stout/);
   assert.match(describeVeniceError(500, "<html>oops</html>"), /internal error/);
+});
+
+test("resolveAspectRatioForModel picks a supported ratio", () => {
+  assert.equal(resolveAspectRatioForModel(["1:1", "16:9", "9:16"], "1:1", 1280, 720), "16:9");
+  assert.equal(resolveAspectRatioForModel(["1:1", "3:2", "2:3"], undefined, 864, 1152), "2:3");
+  assert.equal(resolveAspectRatioForModel(["1:1", "16:9"], "1:1", 1024, 1024), "1:1");
+});
+
+test("payload adapts to aspect-ratio models, resolutions, quality and step limits", () => {
+  const aspect = buildRequestPayload({
+    ...baseOptions,
+    model: "qwen-image-2",
+    width: 1280,
+    height: 720,
+    steps: 50,
+    modelConstraints: {
+      aspectRatios: ["1:1", "16:9", "9:16"],
+      defaultAspectRatio: "1:1",
+      resolutions: ["1K", "2K"],
+      defaultResolution: "1K",
+      qualities: ["low", "high"],
+      defaultQuality: "low",
+      steps: { default: 0, max: 0 },
+    },
+    resolution: "2K",
+  });
+  assert.equal(aspect.aspect_ratio, "16:9");
+  assert.equal(aspect.resolution, "2K");
+  assert.equal(aspect.quality, "low");
+  assert.equal("width" in aspect, false);
+  assert.equal("height" in aspect, false);
+  assert.equal("steps" in aspect, false);
+  const capped = buildRequestPayload({
+    ...baseOptions,
+    model: "venice-sd35",
+    steps: 50,
+    modelConstraints: { steps: { default: 25, max: 30 } },
+  });
+  assert.equal(capped.steps, 30);
+  assert.equal(capped.width, 1024);
+  assert.equal(capped.height, 1024);
+  const fixed = buildRequestPayload({
+    ...baseOptions,
+    model: "krea-2-turbo",
+    steps: 40,
+    modelConstraints: { steps: { default: 8, max: 8 } },
+  });
+  assert.equal(fixed.steps, 8);
+});
+
+test("describeVeniceChatError keeps chat 400 guidance clear", () => {
+  assert.match(describeVeniceChatError(400, JSON.stringify({ error: "bad model" })), /rejected the chat request.*bad model/i);
+  assert.match(describeVeniceChatError(429), /Rate limit/);
 });
 
 test("describeNetworkError distinguishes timeout and offline errors", () => {
