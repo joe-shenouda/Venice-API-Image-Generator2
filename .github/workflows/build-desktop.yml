@@ -26,6 +26,8 @@ jobs:
 
       - name: Install web dependencies and build
         shell: pwsh
+        env:
+          DESKTOP_BUILD: "1"
         run: |
           $ErrorActionPreference = 'Stop'
           npm ci
