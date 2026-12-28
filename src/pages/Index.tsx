@@ -79,7 +79,7 @@ const Index = () => {
         ) : (
           <div className="space-y-6">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle>Venice.AI API Image Generator</CardTitle>
                   <CardDescription>
@@ -98,7 +98,7 @@ const Index = () => {
                     </Button>
                   </div>
                 </div>
-                <Button variant="outline" onClick={handleClearKey}>
+                <Button variant="outline" onClick={handleClearKey} className="w-full sm:w-auto">
                   {demo ? "Add API Key" : "Change API Key"}
                 </Button>
               </CardHeader>
