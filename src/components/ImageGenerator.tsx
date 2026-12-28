@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, Image as ImageIcon, Download, Upload, Sparkles, Columns2 } from "lucide-react";
+import { Loader2, Image as ImageIcon, Download, Upload, Sparkles, Columns2, ZoomIn } from "lucide-react";
 import ImageModal from "@/components/ImageModal";
 import {
   API_URL,
@@ -60,6 +60,13 @@ function safeImageUrl(value: unknown): string | null {
     // Not an absolute URL
   }
   return null;
+}
+
+function formatFromImageUrl(value: string): string {
+  const match = /^data:image\/(png|jpe?g|webp|gif);base64,/i.exec(value);
+  if (!match) return "png";
+  const found = match[1].toLowerCase();
+  return found === "jpg" ? "jpeg" : found;
 }
 
 function readHistory(): HistoryItem[] {
@@ -811,9 +818,23 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                   if (!preview) return null;
                   return (
                     <figure key={item.id} className="overflow-hidden rounded-lg border">
-                      <a href={preview} target="_blank" rel="noopener noreferrer">
-                        <img src={preview} alt={item.prompt.slice(0, 60)} className="h-24 w-full object-cover" />
-                      </a>
+                      <ImageModal
+                        src={preview}
+                        alt={item.prompt.slice(0, 60) || "Recent generation"}
+                        format={formatFromImageUrl(preview)}
+                        trigger={
+                          <button
+                            type="button"
+                            className="group relative block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            aria-label={"Open larger preview: " + (item.prompt.slice(0, 60) || "recent generation")}
+                          >
+                            <img src={preview} alt={item.prompt.slice(0, 60)} className="h-24 w-full object-cover" />
+                            <span className="absolute right-2 top-2 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                              <ZoomIn className="h-4 w-4" />
+                            </span>
+                          </button>
+                        }
+                      />
                       <figcaption className="p-2 text-[11px] text-gray-500">
                         <span className="block truncate font-medium text-gray-700">{item.prompt}</span>
                         {item.model} - {new Date(item.createdAt).toLocaleString()}
