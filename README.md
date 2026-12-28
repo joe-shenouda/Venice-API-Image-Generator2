@@ -1,4 +1,4 @@
-# Venice API Image Generator
+# Venice.AI API Image Generator
 
 Project page: [www.shenouda.nl/venice-api-image-generator2](https://www.shenouda.nl/venice-api-image-generator2/).
 
@@ -9,7 +9,7 @@ Project page: [www.shenouda.nl/venice-api-image-generator2](https://www.shenouda
 
 A clean browser interface for the [Venice AI](https://venice.ai) image generation API. Enter your own Venice API key or try **demo mode** without a key, write a prompt, pick a model, style and aspect ratio, tune the generation settings and get your images back on the same page. Everything runs client-side: there is no backend, no account and no database.
 
-![Venice API Image Generator in A/B compare mode: prompt craft chips filled in, Model A vs Model B demo results side by side](screenshot.png)
+![Venice.AI API Image Generator in A/B compare mode: prompt craft chips filled in, Model A vs Model B demo results side by side](screenshot.png)
 
 ![Venice demo: prompt craft chips, side-by-side A/B model comparison and the results viewer](demo.gif)
 
