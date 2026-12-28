@@ -152,21 +152,6 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
     return () => { active = false; };
   }, [apiKey]);
 
-  useEffect(() => {
-    const constraints = models.find((item) => item.value === model)?.constraints;
-    if (!constraints) return;
-    const resolutions = constraints.resolutions || [];
-    if (resolutions.length > 0) {
-      setResolution((prev) => (resolutions.includes(prev) ? prev : (constraints.defaultResolution || resolutions[0])));
-    }
-    const qualities = constraints.qualities || [];
-    if (qualities.length > 0) {
-      setQuality((prev) => (qualities.includes(prev) ? prev : (constraints.defaultQuality || qualities[0])));
-    }
-    const maxSteps = constraints.steps?.max || 0;
-    if (maxSteps > 0) setSteps((prev) => Math.max(1, Math.min(prev, maxSteps)));
-  }, [model, models]);
-
   const currentPreset = (overridePrompt?: string, overrideSeed?: number): GenerationPreset => ({
     prompt: overridePrompt !== undefined ? overridePrompt : prompt,
     negativePrompt,
@@ -317,6 +302,12 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
     : "";
   const modelResolutions = selectedConstraints?.resolutions || [];
   const modelQualities = selectedConstraints?.qualities || [];
+  const effectiveResolution = modelResolutions.length > 0
+    ? (modelResolutions.includes(resolution) ? resolution : (selectedConstraints?.defaultResolution || modelResolutions[0]))
+    : resolution;
+  const effectiveQuality = modelQualities.length > 0
+    ? (modelQualities.includes(quality) ? quality : (selectedConstraints?.defaultQuality || modelQualities[0]))
+    : quality;
   const stepMax = selectedConstraints ? (selectedConstraints.steps?.max || 0) : 50;
   const stepsSupported = stepMax > 0;
   const activeAspect = resolveAspect(width, height);
@@ -339,8 +330,8 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
       embedExifMetadata,
       loraStrength,
       modelConstraints: models.find((item) => item.value === targetModel)?.constraints,
-      resolution,
-      quality,
+      resolution: effectiveResolution,
+      quality: effectiveQuality,
     });
 
     const controller = new AbortController();
@@ -598,7 +589,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
               </div>
               <p className="text-xs text-gray-500">
                 {isAspectModel
-                  ? "Uses aspect ratio " + activeModelAspect + (modelResolutions.length > 0 ? " at " + resolution : "") + " for " + (selectedModel?.label || model)
+                  ? "Uses aspect ratio " + activeModelAspect + (modelResolutions.length > 0 ? " at " + effectiveResolution : "") + " for " + (selectedModel?.label || model)
                   : width + " x " + height + " px" + (activeAspect ? "" : " (custom)")}
               </p>
             </div>
@@ -669,7 +660,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                 {modelResolutions.length > 0 && (
                   <div className="space-y-2">
                     <Label htmlFor="resolution">Resolution</Label>
-                    <Select value={resolution} onValueChange={setResolution}>
+                    <Select value={effectiveResolution} onValueChange={setResolution}>
                       <SelectTrigger id="resolution">
                         <SelectValue placeholder="Select resolution" />
                       </SelectTrigger>
@@ -684,7 +675,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                 {modelQualities.length > 0 && (
                   <div className="space-y-2">
                     <Label htmlFor="quality">Quality</Label>
-                    <Select value={quality} onValueChange={setQuality}>
+                    <Select value={effectiveQuality} onValueChange={setQuality}>
                       <SelectTrigger id="quality">
                         <SelectValue placeholder="Select quality" />
                       </SelectTrigger>
