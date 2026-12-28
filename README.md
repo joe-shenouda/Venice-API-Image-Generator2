@@ -13,6 +13,8 @@ A clean browser interface for the [Venice AI](https://venice.ai) image generatio
 
 ![Venice demo: prompt craft chips, side-by-side A/B model comparison and the results viewer](demo.gif)
 
+![Live session with a saved API key: four Amsterdam generations, recent history and the live model picker](screenshot-live.png)
+
 ## Live demo
 
 - Hosted app: https://www.shenouda.nl/venice-api-image-generator2/studio/
