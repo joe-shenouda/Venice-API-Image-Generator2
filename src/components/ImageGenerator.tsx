@@ -813,35 +813,39 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                 <Button type="button" variant="outline" size="sm" onClick={clearHistory}>Clear history</Button>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {history.map((item) => {
-                  const preview = safeImageUrl(item.images[0]);
-                  if (!preview) return null;
-                  return (
-                    <figure key={item.id} className="overflow-hidden rounded-lg border">
-                      <ImageModal
-                        src={preview}
-                        alt={item.prompt.slice(0, 60) || "Recent generation"}
-                        format={formatFromImageUrl(preview)}
-                        trigger={
-                          <button
-                            type="button"
-                            className="group relative block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                            aria-label={"Open larger preview: " + (item.prompt.slice(0, 60) || "recent generation")}
-                          >
-                            <img src={preview} alt={item.prompt.slice(0, 60)} className="h-24 w-full object-cover" />
-                            <span className="absolute right-2 top-2 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                              <ZoomIn className="h-4 w-4" />
-                            </span>
-                          </button>
-                        }
-                      />
-                      <figcaption className="p-2 text-[11px] text-gray-500">
-                        <span className="block truncate font-medium text-gray-700">{item.prompt}</span>
-                        {item.model} - {new Date(item.createdAt).toLocaleString()}
-                      </figcaption>
-                    </figure>
-                  );
-                })}
+                {history.flatMap((item) =>
+                  item.images.map((rawImage, imageIndex) => {
+                    const preview = safeImageUrl(rawImage);
+                    if (!preview) return null;
+                    const variantLabel = item.images.length > 1 ? " (" + (imageIndex + 1) + "/" + item.images.length + ")" : "";
+                    const altText = (item.prompt.slice(0, 60) || "Recent generation") + variantLabel;
+                    return (
+                      <figure key={item.id + ":" + imageIndex} className="overflow-hidden rounded-lg border">
+                        <ImageModal
+                          src={preview}
+                          alt={altText}
+                          format={formatFromImageUrl(preview)}
+                          trigger={
+                            <button
+                              type="button"
+                              className="group relative block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              aria-label={"Open larger preview: " + altText}
+                            >
+                              <img src={preview} alt={altText} className="h-24 w-full object-cover" />
+                              <span className="absolute right-2 top-2 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                <ZoomIn className="h-4 w-4" />
+                              </span>
+                            </button>
+                          }
+                        />
+                        <figcaption className="p-2 text-[11px] text-gray-500">
+                          <span className="block truncate font-medium text-gray-700">{item.prompt}</span>
+                          {item.model}{variantLabel} - {new Date(item.createdAt).toLocaleString()}
+                        </figcaption>
+                      </figure>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}
