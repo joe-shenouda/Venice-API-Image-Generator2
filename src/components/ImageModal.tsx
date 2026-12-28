@@ -10,6 +10,7 @@ interface ImageModalProps {
   src: string;
   alt: string;
   format: string;
+  trigger?: React.ReactNode;
 }
 
 const LUTS: { id: ImageEditState['lut']; label: string }[] = [
@@ -20,7 +21,7 @@ const LUTS: { id: ImageEditState['lut']; label: string }[] = [
   { id: 'cyber', label: 'Cyber Cool' },
 ];
 
-const ImageModal: React.FC<ImageModalProps> = ({ src, alt, format }) => {
+const ImageModal: React.FC<ImageModalProps> = ({ src, alt, format, trigger }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -121,14 +122,16 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, format }) => {
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={"Open larger preview: " + alt}
-          className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity bg-black/50 hover:bg-black/70 text-white"
-        >
-          <ZoomIn className="h-5 w-5" />
-        </Button>
+        {trigger ?? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={"Open larger preview: " + alt}
+            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity bg-black/50 hover:bg-black/70 text-white"
+          >
+            <ZoomIn className="h-5 w-5" />
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent
         className="max-w-none w-screen h-screen sm:max-w-5xl sm:h-[90vh] p-0 overflow-hidden bg-transparent border-none"
