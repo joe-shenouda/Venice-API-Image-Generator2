@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,7 +21,10 @@ import {
   demoImageDataUrls,
   describeNetworkError,
   describeVeniceError,
+  fetchImageModels,
   resolveAspect,
+  resolveAspectRatioForModel,
+  type ImageModel,
 } from "@/lib/venice";
 import {
   PROMPT_HISTORY_KEY,
@@ -119,6 +122,10 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [compareModel, setCompareModel] = useState("venice-sd35");
   const [promptSearch, setPromptSearch] = useState("");
+  const [models, setModels] = useState<ImageModel[]>(MODELS);
+  const [modelsLive, setModelsLive] = useState(false);
+  const [resolution, setResolution] = useState("1K");
+  const [quality, setQuality] = useState("");
   const [loading, setLoading] = useState(false);
   const [seedLocked, setSeedLocked] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>(() => readHistory());
@@ -130,6 +137,20 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
     }
   });
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchImageModels(apiKey || undefined)
+      .then((list) => {
+        if (!active || list.length === 0) return;
+        setModels(list);
+        setModelsLive(true);
+        setModel((prev) => (list.some((item) => item.value === prev) ? prev : list[0].value));
+        setCompareModel((prev) => (list.some((item) => item.value === prev) ? prev : (list.find((item) => item.value !== "hidream") || list[0]).value));
+      })
+      .catch(() => { /* keep built-in fallback models */ });
+    return () => { active = false; };
+  }, [apiKey]);
 
   const currentPreset = (overridePrompt?: string, overrideSeed?: number): GenerationPreset => ({
     prompt: overridePrompt !== undefined ? overridePrompt : prompt,
@@ -272,6 +293,23 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
     });
   };
 
+  const selectedModel = models.find((item) => item.value === model);
+  const selectedConstraints = selectedModel?.constraints;
+  const modelAspectRatios = selectedConstraints?.aspectRatios || [];
+  const isAspectModel = modelAspectRatios.length > 0;
+  const activeModelAspect = isAspectModel
+    ? resolveAspectRatioForModel(modelAspectRatios, selectedConstraints?.defaultAspectRatio, width, height)
+    : "";
+  const modelResolutions = selectedConstraints?.resolutions || [];
+  const modelQualities = selectedConstraints?.qualities || [];
+  const effectiveResolution = modelResolutions.length > 0
+    ? (modelResolutions.includes(resolution) ? resolution : (selectedConstraints?.defaultResolution || modelResolutions[0]))
+    : resolution;
+  const effectiveQuality = modelQualities.length > 0
+    ? (modelQualities.includes(quality) ? quality : (selectedConstraints?.defaultQuality || modelQualities[0]))
+    : quality;
+  const stepMax = selectedConstraints ? (selectedConstraints.steps?.max || 0) : 50;
+  const stepsSupported = stepMax > 0;
   const activeAspect = resolveAspect(width, height);
 
   const fetchModelImages = async (targetModel: string, trimmedPrompt: string, effectiveSeed: number, count: number): Promise<string[]> => {
@@ -291,6 +329,9 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
       hideWatermark,
       embedExifMetadata,
       loraStrength,
+      modelConstraints: models.find((item) => item.value === targetModel)?.constraints,
+      resolution: effectiveResolution,
+      quality: effectiveQuality,
     });
 
     const controller = new AbortController();
@@ -547,7 +588,9 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                 ))}
               </div>
               <p className="text-xs text-gray-500">
-                {width} x {height} px{activeAspect ? "" : " (custom)"}
+                {isAspectModel
+                  ? "Uses aspect ratio " + activeModelAspect + (modelResolutions.length > 0 ? " at " + effectiveResolution : "") + " for " + (selectedModel?.label || model)
+                  : width + " x " + height + " px" + (activeAspect ? "" : " (custom)")}
               </p>
             </div>
 
@@ -559,11 +602,14 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                     <SelectValue placeholder="Select model" />
                   </SelectTrigger>
                   <SelectContent>
-                    {MODELS.map((item) => (
+                    {models.map((item) => (
                       <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                <p className="text-[11px] text-gray-500" data-testid="model-count">
+                  {modelsLive ? models.length + " image models loaded live from Venice" : models.length + " built-in models (offline fallback)"}
+                </p>
                 <div className="flex items-center space-x-2 pt-1">
                   <Checkbox
                     id="compare-models"
@@ -584,7 +630,7 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
                       <SelectValue placeholder="Select 2nd model" />
                     </SelectTrigger>
                     <SelectContent>
-                      {MODELS.map((item) => (
+                      {models.map((item) => (
                         <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
                       ))}
                     </SelectContent>
@@ -609,52 +655,108 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
               )}
             </div>
 
+            {isAspectModel ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {modelResolutions.length > 0 && (
+                  <div className="space-y-2">
+                    <Label htmlFor="resolution">Resolution</Label>
+                    <Select value={effectiveResolution} onValueChange={setResolution}>
+                      <SelectTrigger id="resolution">
+                        <SelectValue placeholder="Select resolution" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {modelResolutions.map((item) => (
+                          <SelectItem key={item} value={item}>{item}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {modelQualities.length > 0 && (
+                  <div className="space-y-2">
+                    <Label htmlFor="quality">Quality</Label>
+                    <Select value={effectiveQuality} onValueChange={setQuality}>
+                      <SelectTrigger id="quality">
+                        <SelectValue placeholder="Select quality" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {modelQualities.map((item) => (
+                          <SelectItem key={item} value={item}>{item}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {modelResolutions.length === 0 && modelQualities.length === 0 && (
+                  <p className="text-xs text-gray-500 md:col-span-2">This model uses the aspect ratio presets above and does not accept width or height.</p>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="width-slider">Width: {width}px</Label>
+                  <Slider
+                    id="width-slider"
+                    min={256}
+                    max={1280}
+                    step={16}
+                    value={[width]}
+                    onValueChange={(value) => setWidth(value[0])}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="height-slider">Height: {height}px</Label>
+                  <Slider
+                    id="height-slider"
+                    min={256}
+                    max={1280}
+                    step={16}
+                    value={[height]}
+                    onValueChange={(value) => setHeight(value[0])}
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="width-slider">Width: {width}px</Label>
-                <Slider
-                  id="width-slider"
-                  min={256}
-                  max={1280}
-                  step={16}
-                  value={[width]}
-                  onValueChange={(value) => setWidth(value[0])}
-                />
+                {stepsSupported ? (
+                  <>
+                    <Label>Steps: {Math.min(steps, stepMax)} (max {stepMax})</Label>
+                    <Slider
+                      min={1}
+                      max={stepMax}
+                      value={[Math.max(1, Math.min(steps, stepMax))]}
+                      onValueChange={(value) => setSteps(value[0])}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <Label>Steps</Label>
+                    <p className="text-xs text-gray-500 pt-2">This model manages steps automatically.</p>
+                  </>
+                )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="height-slider">Height: {height}px</Label>
-                <Slider
-                  id="height-slider"
-                  min={256}
-                  max={1280}
-                  step={16}
-                  value={[height]}
-                  onValueChange={(value) => setHeight(value[0])}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Steps: {steps}</Label>
-                <Slider
-                  min={1}
-                  max={50}
-                  value={[steps]}
-                  onValueChange={(value) => setSteps(value[0])}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>CFG Scale: {cfgScale}</Label>
-                <Slider
-                  min={0.1}
-                  max={20}
-                  step={0.1}
-                  value={[cfgScale]}
-                  onValueChange={(value) => setCfgScale(value[0])}
-                />
+                {isAspectModel ? (
+                  <>
+                    <Label>Sampling</Label>
+                    <p className="text-xs text-gray-500 pt-2">CFG scale is managed by this model.</p>
+                  </>
+                ) : (
+                  <>
+                    <Label>CFG Scale: {cfgScale}</Label>
+                    <Slider
+                      min={0.1}
+                      max={20}
+                      step={0.1}
+                      value={[cfgScale]}
+                      onValueChange={(value) => setCfgScale(value[0])}
+                    />
+                  </>
+                )}
               </div>
             </div>
 
@@ -706,13 +808,22 @@ const ImageGenerator: React.FC<ImageGeneratorProps> = ({ apiKey, demo = false })
               </div>
 
               <div className="space-y-2">
-                <Label>Lora Strength: {loraStrength}%</Label>
-                <Slider
-                  min={0}
-                  max={100}
-                  value={[loraStrength]}
-                  onValueChange={(value) => setLoraStrength(value[0])}
-                />
+                {isAspectModel ? (
+                  <>
+                    <Label>LoRA</Label>
+                    <p className="text-xs text-gray-500 pt-2">Not used by aspect-ratio models.</p>
+                  </>
+                ) : (
+                  <>
+                    <Label>Lora Strength: {loraStrength}%</Label>
+                    <Slider
+                      min={0}
+                      max={100}
+                      value={[loraStrength]}
+                      onValueChange={(value) => setLoraStrength(value[0])}
+                    />
+                  </>
+                )}
               </div>
             </div>
 
