@@ -244,7 +244,7 @@ export function describeVeniceError(status: number, bodyText?: string): string {
   const suffix = detail ? " Details: " + detail : "";
   switch (status) {
     case 400:
-      return "Venice rejected the request (400). Check the prompt and settings." + suffix;
+      return "Venice rejected the request (400). Some models allow a maximum of 30 steps - if Steps is above 30, lower Steps to 30 (or below) and generate again. Also check the prompt and other settings." + suffix;
     case 401:
       return "Your Venice API key was rejected (401). Make sure the key is active and has API access, then re-enter it." + suffix;
     case 402:

@@ -94,6 +94,7 @@ test("describeVeniceError gives actionable messages per status", () => {
   assert.match(describeVeniceError(402, JSON.stringify({ message: "Insufficient balance" })), /insufficient balance.*Insufficient balance/i);
   assert.match(describeVeniceError(429), /Rate limit/);
   assert.match(describeVeniceError(400, JSON.stringify({ error: "prompt too long" })), /rejected the request.*prompt too long/);
+  assert.match(describeVeniceError(400, JSON.stringify({ error: "Invalid request parameters" })), /maximum of 30 steps.*lower Steps to 30.*Invalid request parameters/i);
   assert.match(describeVeniceError(503), /temporarily unavailable/);
   assert.match(describeVeniceError(418, "short and stout"), /HTTP 418.*short and stout/);
   assert.match(describeVeniceError(500, "<html>oops</html>"), /internal error/);
