@@ -1,6 +1,6 @@
 {
   "name": "venice-image-generator",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Client-side React studio for the Venice AI image and chat APIs: all image models, model-aware settings, chat tab, BYOK or demo mode",
   "main": "index.html",
   "scripts": {
